@@ -159,16 +159,76 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
         with patch.object(ai.sp, 'run', side_effect=sp.TimeoutExpired('probe', 30)):
             self.assertIsNone(ai.version(target))
 
+    def test_version_probe_accepts_real_cli_labels_and_v_prefix(self):
+        for label, expected in [('opencode v2.4.3', '2.4.3'), ('codex-cli 0.200.0', '0.200.0'),
+                                ('2.1.326 (Claude Code)', '2.1.326'), ('opencode v2.4.3-beta.1', '2.4.3-beta.1')]:
+            with self.subTest(label=label):
+                self.assertEqual(ai.version(executable(self.home / 'tool', label)), expected)
+
     def test_download_rejects_html_and_does_not_reuse_stale_script(self):
         spec = ai.configuration('codex')
         folder = self.root / 'downloads/codex'
         folder.mkdir(parents=True)
         (folder / 'install.sh').write_text('#!/bin/sh\nexit 0\n')
         def download(command, **kwargs):
-            Path(command[command.index('--output') + 1]).write_text('<html>error</html>')
+            Path(command[command.index('--output') + 1]).write_text('<html><title>App unavailable in region | Claude by Anthropic</title></html>')
         with patch.object(ai, 'run', side_effect=download):
-            with self.assertRaisesRegex(RuntimeError, '脚本格式异常'):
+            with self.assertRaisesRegex(RuntimeError, '收到 HTML 页面：App unavailable in region'):
                 ai.download_installer(self.root, 'codex', spec)
+        self.assertEqual((folder / 'install.sh').read_text(), '#!/bin/sh\nexit 0\n')
+
+    def test_claude_downloads_official_bootstrap_and_checks_shell_syntax_before_publication(self):
+        spec = ai.configuration('claude-code')
+        original_run = ai.run
+        def download(command, **kwargs):
+            if command[0] == 'curl':
+                self.assertEqual(command[-1], 'https://downloads.claude.ai/claude-code-releases/bootstrap.sh')
+                Path(command[command.index('--output') + 1]).write_text('#!/bin/bash\nexit 0\n')
+            else:
+                self.assertEqual(command[:2], ['/bin/bash', '-n'])
+                return original_run(command, **kwargs)
+        with patch.object(ai, 'run', side_effect=download):
+            script = ai.download_installer(self.root, 'claude-code', spec)
+        self.assertEqual(script.read_text(), '#!/bin/bash\nexit 0\n')
+        self.assertFalse(script.with_name('install.sh.download').exists())
+
+    def test_codex_falls_back_to_official_github_and_records_actual_source(self):
+        spec = ai.configuration('codex')
+        original_run = ai.run
+        urls = []
+        def download(command, **kwargs):
+            if command[0] != 'curl':
+                return original_run(command, **kwargs)
+            urls.append(command[-1])
+            if command[-1] == spec['url']:
+                raise sp.CalledProcessError(56, command)
+            Path(command[command.index('--output') + 1]).write_text('''#!/bin/sh
+set -eu
+test "$CODEX_INSTALLER_USE_RELEASES_OPENAI_COM" = 0
+mkdir -p "$CODEX_INSTALL_DIR"
+printf '#!/bin/sh\\necho codex-cli 0.201.0\\n' > "$CODEX_INSTALL_DIR/codex"
+chmod +x "$CODEX_INSTALL_DIR/codex"
+''')
+        with patch.object(ai, 'run', side_effect=download):
+            ai.install(self.root, 'codex', spec)
+        self.assertEqual(urls, [spec['url'], spec['fallback_url']])
+        self.assertEqual(ai.record(self.root, 'codex')['url'], spec['fallback_url'])
+        self.assertEqual(ai.record(self.root, 'codex')['version'], '0.201.0')
+
+    def test_successful_primary_download_does_not_use_fallback(self):
+        spec = ai.configuration('codex')
+        original_run = ai.run
+        urls = []
+        def download(command, **kwargs):
+            if command[0] == 'curl':
+                urls.append(command[-1])
+                Path(command[command.index('--output') + 1]).write_text('#!/bin/sh\nexit 0\n')
+            else:
+                return original_run(command, **kwargs)
+        with patch.object(ai, 'run', side_effect=download):
+            script = ai.download_installer(self.root, 'codex', spec)
+        self.assertEqual(script.name, 'install.sh')
+        self.assertEqual(urls, [spec['url']])
 
 
 if __name__ == '__main__':

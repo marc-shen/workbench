@@ -2,6 +2,7 @@
 """User-scoped official AI CLI installers; never install Node or invoke sudo."""
 import argparse
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -54,8 +55,8 @@ def version(binary):
         return None
     if result.returncode:
         return None
-    match = re.search(r'\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?', result.stdout)
-    return match.group() if match else None
+    match = re.search(r'\bv?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)', result.stdout)
+    return match.group(1) if match else None
 
 
 def record(root, name):
@@ -80,7 +81,7 @@ def locate(root, name, spec):
     return native, {}
 
 
-def publish(root, name, spec, binary, installed_version, backend, script_hash=None):
+def publish(root, name, spec, binary, installed_version, backend, script_hash=None, source_url=None):
     directory = root / 'apps' / name
     directory.mkdir(parents=True, exist_ok=True)
     app = Path(tempfile.mkdtemp(prefix=installed_version + '-', dir=directory))
@@ -92,7 +93,7 @@ def publish(root, name, spec, binary, installed_version, backend, script_hash=No
                       'exec ' + shlex.quote(str(binary)) + ' "$@"\n')
     launch.chmod(0o755)
     data = dict(name=name, version=installed_version, backend=backend, binary=str(binary),
-                url=spec['url'], channel=spec['channel'], installer_sha256=script_hash)
+                url=source_url or spec['url'], channel=spec['channel'], installer_sha256=script_hash)
     receipt(app, data)
     atomic_link(app, directory / 'current', root)
     atomic_link(directory / 'current/launch' / spec['command'], root / 'bin' / spec['command'], root)
@@ -101,17 +102,30 @@ def publish(root, name, spec, binary, installed_version, backend, script_hash=No
 def download_installer(root, name, spec):
     directory = root / 'downloads' / name
     directory.mkdir(parents=True, exist_ok=True)
-    script = directory / 'install.sh'
-    partial = directory / 'install.sh.download'
-    run(['curl', '-fL', '--retry', '3', '--connect-timeout', '20', '--max-time', '180',
-         '--proto', '=https', '--proto-redir', '=https', '--output', partial, spec['url']],
-        env=environment())
-    # Do not execute an HTML error page returned with HTTP 200.
-    if not partial.read_bytes().startswith(b'#!'):
-        raise RuntimeError('官方安装脚本格式异常：' + str(partial))
-    run([spec['shell'], '-n', partial])
-    partial.replace(script)
-    return script
+    sources = [(spec['url'], 'install.sh')]
+    if spec.get('fallback_url'):
+        sources.append((spec['fallback_url'], 'install-fallback.sh'))
+    for index, (url, filename) in enumerate(sources):
+        script = directory / filename
+        partial = script.with_name(filename + '.download')
+        try:
+            run(['curl', '-fL', '--retry', '3', '--connect-timeout', '20', '--max-time', '180',
+                 '--proto', '=https', '--proto-redir', '=https', '--output', partial, url],
+                env=environment())
+            # Do not execute an HTML error page returned with HTTP 200.
+            payload = partial.read_bytes()
+            if not payload.startswith(b'#!'):
+                title = re.search(r'<title[^>]*>(.*?)</title>', payload[:65536].decode('utf-8', errors='replace'),
+                                  re.IGNORECASE | re.DOTALL)
+                detail = ('；收到 HTML 页面：' + ' '.join(html.unescape(title.group(1)).split())[:160]) if title else ''
+                raise RuntimeError('官方安装脚本格式异常' + detail + '。请检查网络/代理与服务可用地区；下载文件：' + str(partial))
+            run([spec['shell'], '-n', partial])
+            partial.replace(script)
+            return script
+        except (RuntimeError, OSError, sp.SubprocessError) as error:
+            if index + 1 == len(sources):
+                raise
+            print('[RETRY] ' + str(error) + '\n尝试另一官方来源：' + sources[index + 1][0], flush=True)
 
 
 def run_installer(root, name, spec, script):
@@ -119,6 +133,8 @@ def run_installer(root, name, spec, script):
     target = native_path(root, name)
     if name == 'codex':
         env.update(CODEX_INSTALL_DIR=str(target.parent), CODEX_NON_INTERACTIVE='1')
+    if script.name == 'install-fallback.sh':
+        env.update(spec.get('fallback_env', {}))
     # Upstream sees its destination on PATH and does not need to edit shell rc files.
     env['PATH'] = str(target.parent) + os.pathsep + env.get('PATH', os.defpath)
     run([spec['shell'], script, *spec.get('args', [])], env=env, cwd=script.parent,
@@ -133,7 +149,7 @@ def install(root, name, spec, update=False, migrate_v1=False):
         entry = root / 'bin' / spec['command']
         if not saved or not entry.is_symlink() or entry.resolve() != expected.resolve():
             publish(root, name, spec, binary, installed_version,
-                    saved.get('backend', 'existing'), saved.get('installer_sha256'))
+                    saved.get('backend', 'existing'), saved.get('installer_sha256'), saved.get('url'))
         print(f'[SKIP] {name} {installed_version} 已安装；更新请运行 wb {name} update')
         return
     if name == 'opencode' and not migrate_v1:
@@ -167,7 +183,8 @@ def install(root, name, spec, update=False, migrate_v1=False):
             print('[RESTORE] 已恢复 OpenCode 原可执行文件', flush=True)
         raise
     publish(root, name, spec, target, installed_version, 'official-installer',
-            hashlib.sha256(script.read_bytes()).hexdigest())
+            hashlib.sha256(script.read_bytes()).hexdigest(),
+            spec.get('fallback_url') if script.name == 'install-fallback.sh' else spec['url'])
     if backup:
         backup.unlink()
     print(f'[OK] {name} {installed_version}；首次使用请运行 {spec["command"]} 完成登录。')

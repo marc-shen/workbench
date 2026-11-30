@@ -127,7 +127,7 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 
 | 组件 | 官方安装入口 | 渠道与位置 |
 | --- | --- | --- |
-| `claude-code` | [Claude Code](https://code.claude.com/docs/en/setup)：`https://claude.ai/install.sh` | `stable`，`~/.local/bin/claude` |
+| `claude-code` | [Claude Code](https://code.claude.com/docs/en/setup)：`https://downloads.claude.ai/claude-code-releases/bootstrap.sh` | `stable`，`~/.local/bin/claude` |
 | `opencode` | [OpenCode](https://opencode.ai/docs/)：`https://opencode.ai/v2/install` | V2，`~/.opencode/bin/opencode` |
 | `codex` | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli.md)：`https://chatgpt.com/codex/install.sh` | `latest`，入口在 `Software/apps/codex/upstream/bin`；安装载荷由官方管理在 `${CODEX_HOME:-~/.codex}/packages/standalone` |
 
@@ -151,6 +151,11 @@ wb codex list
 完整工作站方案也通过这个分组安装和检查三个工具。
 安装或更新中途失败会停止，修复后重跑即可；`check` 会检查全部成员并汇总失败状态。
 各组件专有参数仍使用独立命令，例如 `wb opencode update --migrate-v1`。
+
+Claude Code 直接使用 `claude.ai/install.sh` 正常跳转的官方脚本地址，避免应用站点返回地区提示 HTML。
+若下载结果仍是 HTML，会显示页面标题并停止，不执行网页内容。
+Codex 官网脚本不可用时，自动改用 OpenAI 官方 GitHub 仓库中的安装脚本，
+并让该安装器通过官方 GitHub Releases 获取发布包；实际脚本来源记入安装记录。
 
 安装器脚本下载到 `Software/downloads/<组件>/install.sh`，通过 shell 语法检查后执行，
 由官方安装器选择平台与 CPU 架构。成功运行 `--version` 后才发布 `Software/bin` 入口与安装记录；

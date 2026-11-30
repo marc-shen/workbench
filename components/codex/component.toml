@@ -25,6 +25,10 @@ kind = "ai-cli"
 provider = "upstream"
 command = "codex"
 url = "https://chatgpt.com/codex/install.sh"
+fallback_url = "https://raw.githubusercontent.com/openai/codex/main/scripts/install/install.sh"
 shell = "/bin/sh"
 args = []
 channel = "latest"
+
+[install.fallback_env]
+CODEX_INSTALLER_USE_RELEASES_OPENAI_COM = "0"
