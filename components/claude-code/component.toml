@@ -1,7 +1,7 @@
 schema = 1
 name = "claude-code"
 description = "Claude Code（官方原生 CLI）"
-category = "development"
+category = "ai-agent"
 tags = ["ai", "coding-agent"]
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 requires = []

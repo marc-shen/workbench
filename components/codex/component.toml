@@ -1,7 +1,7 @@
 schema = 1
 name = "codex"
 description = "Codex（官方独立 CLI）"
-category = "development"
+category = "ai-agent"
 tags = ["ai", "coding-agent"]
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 requires = []

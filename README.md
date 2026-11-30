@@ -91,6 +91,7 @@ Workbench 本身始终要求 3.12+。`Software/bin/python`、`python3` 指向托
 ```sh
 workbench                         # 按用途分组列出软件和管理命令
 workbench list --category development
+wb list --category ai-agent
 workbench list --tag runtime
 workbench node check
 workbench fd update
@@ -107,6 +108,7 @@ workbench texlive install
 | cli | fd、ripgrep、jq、bat |
 | terminal | WezTerm、Zsh、fzf、Starship、zoxide 与 Shell 插件 |
 | development | Python、Node、编译器、LSP、检查工具和可选 MCP 工具 |
+| ai-agent | Claude Code、OpenCode、Codex CLI |
 | editors | Emacs、Helix |
 | network | Mihomo（含 MetaCubeXD）、Tailscale、CrossDesk |
 | latex | TeX Live |
@@ -119,6 +121,7 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 ## AI 编程 CLI
 
 五个平台的完整工作站方案均包含 Claude Code、OpenCode 和 Codex CLI；
+三个组件统一归入 `ai-agent`（AI 编程助手）分类，可用 `wb list --category ai-agent` 查看。
 `base` 保持轻量，也可单独安装这些组件。三个组件均使用官方原生安装器，无需 npm、Node.js 或 sudo：
 
 | 组件 | 官方安装入口 | 渠道与位置 |
@@ -188,7 +191,7 @@ Mac 网络部署见 [macOS 网络客户端](docs/macos-network.md)。
 管道、重定向、`NO_COLOR` 和 `TERM=dumb` 禁用配色；JSON 与补全数据始终无颜色。
 更新补全后重新打开终端或执行 `source ~/.zshrc`。
 Zsh 中可用 `wb` 代替 `workbench`，例如 `wb font check`；更新后运行 `source ~/.zshrc` 生效。
-`workbench <Tab>` 和 `wb <Tab>` 按框架管理、命令行工具、终端与 Shell、开发环境、编辑器、网络、LaTeX、字体分组，
+`workbench <Tab>` 和 `wb <Tab>` 按框架管理、命令行工具、终端与 Shell、开发环境、AI 编程助手、编辑器、网络、LaTeX、字体分组，
 组内按名称排序，仅显示当前平台支持的组件。补全菜单使用双字分组标题和统一的命令列宽，省略描述中重复的命令名。
 fzf-tab 按默认 80×24 窗口使用 80% 高度；可输入文字筛选、用方向键滚动，或用 `<` / `>` 切换分组。
 子命令只补全其支持的操作、参数和对象；没有对象的命令不再混入当前目录文件。

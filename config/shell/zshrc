@@ -29,7 +29,7 @@ compdef _workbench workbench wb
 zstyle ':completion:*:descriptions' format '[%d]'
 zstyle ':completion:*:*:(workbench|wb):*' group-name ''
 zstyle ':completion:*:*:(workbench|wb):*' group-order \
- workbench-management workbench-cli workbench-terminal workbench-development \
+ workbench-management workbench-cli workbench-terminal workbench-development workbench-ai-agent \
  workbench-editors workbench-network workbench-latex workbench-fonts \
  workbench-actions workbench-targets options
 zstyle ':completion:*' menu select

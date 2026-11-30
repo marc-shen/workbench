@@ -1,7 +1,7 @@
 schema = 1
 name = "opencode"
 description = "OpenCode（官方 V2 CLI）"
-category = "development"
+category = "ai-agent"
 tags = ["ai", "coding-agent"]
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 requires = []
