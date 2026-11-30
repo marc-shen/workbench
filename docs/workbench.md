@@ -15,7 +15,9 @@
 | 部署 Emacs 服务定义 | `workbench emacs apply service` |
 | 重启 Emacs | `workbench emacs restart` |
 | 查看代理后台 | `workbench mihomo status` |
-| 更新代理订阅 | `workbench mihomo update` |
+| 更新代理订阅 | `workbench mihomo update subscription` |
+| 更新代理内核（仓库固定版本） | `workbench mihomo update core` |
+| 更新代理网页界面（仓库固定版本） | `workbench mihomo update ui` |
 | 更新 Tailscale（Deck 本机） | `workbench tailscale update` |
 | 安装 GCC | `workbench gcc install` |
 | 安装 TeX Live | `workbench texlive install` |

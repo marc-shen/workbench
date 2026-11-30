@@ -52,7 +52,7 @@ def api(root, method='GET', path='/configs', data=None):
         return json.loads(body) if body else None
 
 
-def ensure_yaml(root, service, action):
+def ensure_yaml(root, service, action, target=None):
     try:
         import yaml
         return True
@@ -62,7 +62,7 @@ def ensure_yaml(root, service, action):
             run([root/'bin/uv', 'venv', '--python', root/'apps/python/current/bin/python3', helper.parent.parent])
         if sp.run([helper, '-c', 'import yaml'], stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode:
             run([root/'bin/uv', 'pip', 'install', '--python', helper, 'PyYAML==6.0.2'])
-        run([helper, __file__, '--prefix', root, service, action])
+        run([helper, __file__, '--prefix', root, service, action, *([target] if target else [])])
         return False
 
 
@@ -130,7 +130,6 @@ def compose(provider, root, overrides=None):
         config['dns'].get('proxy-server-nameserver', []) + ['8.8.8.8', '1.1.1.1']))
     if not config.get('ipv6', False):
         config['dns']['ipv6'] = False
-    config['dns']['fake-ip-filter'] += ['captive.apple.com', '*.local', '*.lan']
     config['rules'].insert(0, 'DOMAIN,captive.apple.com,DIRECT')
     return config
 
@@ -149,8 +148,8 @@ def install_assets(root):
             else:
                 with tarfile.open(source) as stream: stream.extractall(app, filter='data')
         link(app, root/'apps'/name/'current', root)
-    write(root/'apps/metacubexd/current/config.js',
-          'window.__METACUBEXD_CONFIG__ = {defaultBackendURL: window.location.origin};\n')
+    from mihomo_dashboard import install
+    install(root)
 
 
 @configuration_lock
@@ -205,6 +204,8 @@ def refresh(root, update=False):
         dump_yaml(folder/'provider.yaml', provider)
         save(folder,records);prune(folder,config,previous)
     mark_subscription_state(folder, records)
+    from mihomo_dashboard import publish_dns
+    publish_dns(root, config)
     print('Validated configuration:',len(records),'subscriptions,',sum(len(r['document']['proxies']) for r in records),'nodes,',len(config['rules']),'rules.')
 
 
@@ -284,7 +285,7 @@ def install_user_entries(root):
     agent = Path.home()/'Library/LaunchAgents'/(label+'.plist')
     log = root/'logs/mihomo-subscription.log'
     log.parent.mkdir(parents=True, exist_ok=True);log.touch(mode=0o600, exist_ok=True)
-    plist_write(agent, {'Label': label, 'ProgramArguments': [str(root/'bin/workbench'), 'mihomo', 'update'],
+    plist_write(agent, {'Label': label, 'ProgramArguments': [str(root/'bin/workbench'), 'mihomo', 'update', 'subscription'],
         'StartCalendarInterval': {'Hour': 4, 'Minute': 10}, 'ProcessType': 'Background',
         'StandardOutPath': str(log), 'StandardErrorPath': str(log)})
     domain = 'gui/'+str(os.getuid())
@@ -430,7 +431,7 @@ def status(root, service, check=False):
         except (OSError,ValueError):issues.append('Mihomo controller is unavailable')
         if not (root/'apps/metacubexd/current/index.html').exists():issues.append('MetaCubeXD is missing')
         if (root/'config/mihomo'/PENDING).exists():
-            print('订阅待配置：编辑 config/mihomo/subscription.url 后运行 wb mihomo update；服务仍可使用。')
+            print('订阅待配置：编辑 config/mihomo/subscription.url 后运行 wb mihomo update subscription；服务仍可使用。')
         try:
             if not dashboard_shared():issues.append('Tailscale dashboard pending: sign in/connect Tailscale; automatic retry every 60s')
         except (OSError,ValueError,sp.SubprocessError,RuntimeError):
@@ -456,11 +457,16 @@ def main():
     global TSBIN
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--prefix',type=Path,default=ROOT)
     p.add_argument('service',choices=['mihomo','tailscale']);p.add_argument('action',choices=['install','update','apply','start','stop','restart','status','check','logs','open','expose'])
+    p.add_argument('target', nargs='?', choices=['subscription','core','ui'])
     p.add_argument('--mode', choices=tailscale_variants.MODES)
     a=p.parse_args();root=a.prefix.resolve();os.umask(0o077)
     if platform.system()!='Darwin':p.error('This backend requires macOS')
     if a.mode and (a.service != 'tailscale' or a.action != 'install'):
         p.error('--mode 仅用于 tailscale install')
+    if a.target and (a.service != 'mihomo' or a.action != 'update'):
+        p.error('更新目标仅用于 mihomo update')
+    if a.service == 'mihomo' and a.action == 'update' and not a.target:
+        print('用法：wb mihomo update <subscription|core|ui>');return 0
     TSBIN = tailscale_variants.binary(root)
     if a.service=='tailscale':
         try:
@@ -475,10 +481,14 @@ def main():
             raise RuntimeError('Tailscale 权限不足：' + str(error.filename or '未知路径') +
                                '；请运行 wb tailscale install 修复。') from error
     if a.action in ('install','apply','update'):
-        if not ensure_yaml(root,a.service,a.action):return 0
+        if not ensure_yaml(root,a.service,a.action,*([a.target] if a.target else [])):return 0
     if a.action=='install':prepare(root)
     elif a.action=='apply':apply(root)
-    elif a.action=='update':refresh(root,True)
+    elif a.action=='update':
+        if a.target=='subscription':refresh(root,True)
+        else:
+            from mihomo_updates import update_asset
+            update_asset(root,a.target,'macos')
     elif a.action=='expose':
         if not ensure_yaml(root,a.service,a.action):return 0
         expose_dashboard(root)

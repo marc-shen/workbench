@@ -166,6 +166,12 @@ def main(argv=None):
             component_help(console, args.component, spec, action, registry.targets(spec, action, REPO))
             return 0
         choices = registry.targets(spec, action, REPO)
+        if args.component == 'mihomo' and action == 'update':
+            if not tail:
+                component_help(console, args.component, spec, action, choices)
+                return 0
+            if len(tail) != 1:
+                raise RuntimeError('用法：wb mihomo update <subscription|core|ui>')
         positional = tail[:next((i for i, arg in enumerate(tail) if arg.startswith('-')), len(tail))]
         if positional and spec['actions'][action].get('arguments', spec.get('arguments')) == '' and not choices:
             raise RuntimeError(args.component + ' ' + action + ' takes no targets')

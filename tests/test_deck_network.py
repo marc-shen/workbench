@@ -19,6 +19,7 @@ mihomo = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mihomo)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'libexec'))
 import deck_network as network
+from mihomo_dns import DEFAULT_NAMESERVERS
 
 
 class ComposeTests(unittest.TestCase):
@@ -40,7 +41,7 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(result['rules'][-2:], original['rules'])
         self.assertEqual(result['proxy-groups'], [dict(g, lazy=True) for g in original['proxy-groups']])
         self.assertEqual(result['proxies'], original['proxies'])
-        self.assertEqual(result['dns']['nameserver'], original['dns']['nameserver'])
+        self.assertEqual(result['dns']['nameserver'], original['dns']['nameserver'] + list(DEFAULT_NAMESERVERS))
 
     def test_tailscale_bypasses_vendor_catchall(self):
         result = self.compose()
@@ -217,7 +218,7 @@ class UnifiedCommandTests(unittest.TestCase):
             desktop = Path(tmp) / '.local/share/applications'
             self.assertIn('workbench" mihomo open', (desktop / 'mihomo-web.desktop').read_text())
             unit = Path(tmp) / '.config/systemd/user/mihomo-subscription-update.service'
-            self.assertIn('workbench" mihomo update', unit.read_text())
+            self.assertIn('workbench" mihomo update subscription', unit.read_text())
             for name in ('mihomo-deck', 'deck-network'):
                 p = root / 'bin' / name
                 p.parent.mkdir(exist_ok=True)

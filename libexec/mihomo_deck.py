@@ -11,6 +11,7 @@ import tarfile
 import urllib.request
 
 from config_data import read as read_toml
+from mihomo_dns import add_default_nameservers
 from mihomo_setup import PENDING, load_optional, pending_config, prepare_subscription_file, mark_subscription_state
 REPO = Path(__file__).resolve().parents[1]
 
@@ -57,12 +58,16 @@ def compose(provider, root, address, *, steam=True, overrides=None):
                    'exclude-interface':['tailscale0']}
     dns=config.setdefault('dns',{})
     dns.update({'enable':True,'listen':'127.0.0.1:1053','use-hosts':True,'use-system-hosts':True})
+    # Keep terminal DNS results routable, including after importing old overrides.
+    dns['enhanced-mode']='redir-host'
+    for key in list(dns):
+        if key.startswith('fake-ip-'):
+            dns.pop(key)
     dns.setdefault('nameserver-policy',{})['+.ts.net']='100.100.100.100'
     # DNS bootstrap is explicit, independent of a proxy node or system's TUN DNS.
-    dns.setdefault('nameserver', ['https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query'])
+    add_default_nameservers(dns)
     dns.setdefault('default-nameserver', ['223.5.5.5', '119.29.29.29'])
     dns.setdefault('proxy-server-nameserver', ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'])
-    dns['fake-ip-filter']=list(dict.fromkeys(dns.get('fake-ip-filter',[])+['*.ts.net','*.tailscale.com','*.tailscale.io']))
     config.setdefault('profile',{})['store-selected']=True
     policy = root/'config/mihomo/fallbacks.toml'
     if policy.exists():
@@ -83,7 +88,7 @@ def compose(provider, root, address, *, steam=True, overrides=None):
     return config
 
 
-def ensure_yaml(root, action):
+def ensure_yaml(root, action, target=None):
     try:
         import yaml
         if action == 'prepare':
@@ -96,7 +101,8 @@ def ensure_yaml(root, action):
         if not python.exists():sp.run([root/'bin/uv','venv','--python',root/'apps/python/current/bin/python3',runtime],check=True)
         if sp.run([python, '-c', 'import yaml'], stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode:
             sp.run([root/'bin/uv','pip','install','--python',python,'PyYAML==6.0.2'],check=True)
-        sp.run([python,REPO/'libexec/deck_network.py','--prefix',root,'mihomo',action],check=True)
+        targets=[target or 'subscription'] if action=='update' else []
+        sp.run([python,REPO/'libexec/deck_network.py','--prefix',root,'mihomo',action,*targets],check=True)
         return False
 
 
@@ -135,6 +141,8 @@ def refresh_config(root, refresh=False):
         # Pending mode's automatic DIRECT/TUN-off state is not a user preference.
         (folder/'network-intent.json').unlink(missing_ok=True)
     mark_subscription_state(folder, records)
+    from mihomo_dashboard import publish_dns
+    publish_dns(root, config)
     print('Prepared:',len(records),'subscriptions; dashboard available without a subscription.')
     return changed
 
@@ -148,7 +156,7 @@ ConditionPathExists={root / 'config/mihomo/subscription.url'}
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart="{root / 'bin/workbench'}" mihomo update
+ExecStart="{root / 'bin/workbench'}" mihomo update subscription
 TimeoutStartSec=8min
 ''')
     write(units/'mihomo-subscription-update.timer','''[Unit]
@@ -168,7 +176,7 @@ def daily_update(root):
     from mihomo_setup import has_subscription
     folder=root/'config/mihomo'
     if (folder/PENDING).exists() and not has_subscription(folder):
-        print('订阅待配置；保留直连控制页面。填写 subscription.url 后运行 wb mihomo update。')
+        print('订阅待配置；保留直连控制页面。填写 subscription.url 后运行 wb mihomo update subscription。')
         return
     from mihomo_network import network_available
     online, reason = network_available()
@@ -180,6 +188,9 @@ def daily_update(root):
     folder=root/'config/mihomo'
     previous={name:(folder/name).read_bytes() if (folder/name).exists() else None
               for name in ('config.yaml','provider.yaml','subscriptions.json',PENDING,'network-intent.json')}
+    # Roll back the displayed saved DNS mode along with a failed configuration update.
+    dns_snapshot=root/'apps/metacubexd/current/workbench-dns.json'
+    previous[str(dns_snapshot.resolve())]=dns_snapshot.read_bytes() if dns_snapshot.exists() else None
     active=sp.run(['systemctl','--user','is-active','--quiet','mihomo']).returncode==0
     try:
         changed=refresh_config(root,True)
@@ -224,9 +235,8 @@ def prepare(root):
             else:
                 with tarfile.open(source) as tar:tar.extractall(app,filter='data')
         link(app,root/'apps'/name/'current',root)
-    # The dashboard and API share an origin on both localhost and Tailscale.
-    write(root/'apps/metacubexd/current/config.js',
-          'window.__METACUBEXD_CONFIG__ = {defaultBackendURL: window.location.origin};\n')
+    from mihomo_dashboard import install
+    install(root)
     folder=root/'config/mihomo';folder.mkdir(parents=True,exist_ok=True);folder.chmod(0o700)
     prepare_subscription_file(folder)
     refresh_config(root)

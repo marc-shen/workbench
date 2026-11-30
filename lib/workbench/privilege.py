@@ -16,6 +16,8 @@ def needs_admin(steps):
                 or name == 'tailscale' and action in ('install', 'update', 'apply', 'start', 'stop', 'restart', 'set')
                 or name == 'mihomo' and action in ('apply', 'start', 'stop', 'restart')):
             return True
+        if name == 'mihomo' and action == 'update' and step.get('command', [])[-2:] == ['update', 'core']:
+            return True
     return False
 
 

@@ -50,7 +50,21 @@ Finder 的 `~/Applications/Mihomo.app` 打开同一网页。
 成功后停用其登录项和系统 helper，避免两个 TUN 接管网络。不会卸载 Clash Verge。
 新机无需提前提供订阅。install/apply 会安装核心、网页、系统服务和每日更新任务，创建权限 600 的
 `~/Software/config/mihomo/subscription.url`。未配置订阅时页面可用，使用 DIRECT 模式，关闭 TUN 和 DNS 接管。
-填入订阅后运行 `wb mihomo update`；首次有效订阅通过验证和热加载后启用规则模式及 TUN。
+填入订阅后运行 `wb mihomo update subscription`；首次有效订阅通过验证和热加载后启用规则模式及 TUN。
+
+更新入口按对象分开：
+
+```sh
+wb mihomo update subscription  # 下载订阅、合并本机覆盖、验证并热加载
+wb mihomo update core          # 校验并更新 Mihomo 内核，运行中的服务会重启
+wb mihomo update ui            # 更新 MetaCubeXD，保留 DNS 显示兼容层；刷新网页生效
+```
+
+不带目标的 `wb mihomo update` 只显示用法，不执行更新。每日任务显式调用 `update subscription`。
+内核和界面按 `components/mihomo/component.toml` 固定版本与 SHA256 更新，不自动追踪上游 latest。
+界面在独立目录完成解包、兼容性检查后切换，不拉取订阅或重启内核；不兼容时保留旧界面。
+内核先用当前配置验证，更新系统内核可能需要管理员权限；失败时恢复旧版本。
+服务原本停止时仅准备内核，需另行运行 `wb mihomo apply` 安装系统副本并启用。
 已经配置订阅的设备继续保留网页上主动选择的 mode/TUN 状态。
 文件每行一个 URL，忽略空行、整行 `#` 注释和重复 URL。
 已有配置的服务故障、订阅格式错误、下载和验证失败仍会报错，不会当作“未提供订阅”忽略。
@@ -64,7 +78,7 @@ https://example.net/extra-clash-subscription
 
 第一个必须是包含 `proxies`、`proxy-groups` 和 `rules` 的完整 Clash YAML；后续订阅可以是
 完整 Clash YAML 或仅含 `proxies` 的节点 YAML。暂不转换 Base64/分享链接列表。
-保存后运行 `workbench mihomo update`，会一次性拉取所有源、验证并热加载。任一源失败时，
+保存后运行 `workbench mihomo update subscription`，会一次性拉取所有源、验证并热加载。任一源失败时，
 整套旧配置保留。不要直接编辑生成的 `config.yaml`。
 
 每个源生成一个 Mihomo **本地文件代理提供者**，后台统一管理远程更新。原主订阅的策略组
@@ -77,13 +91,13 @@ https://example.net/extra-clash-subscription
 
 规则按原顺序的连续同策略段生成 inline 规则提供者，网页可查看；一个订阅可对应多个
 规则提供者。`workbench-global-override-*` 是全局覆盖，`workbench-subscription-*`
-是订阅规则。修改本机覆盖后运行 `workbench mihomo update`，不要编辑生成的 config.yaml。
+是订阅规则。修改本机覆盖后运行 `workbench mihomo update subscription`，不要编辑生成的 config.yaml。
 额外来源的原生 inline/HTTP 规则提供者会保留并隔离命名；HTTP 提供者仍由核心独立更新。
 额外来源若引用本地规则文件、动态代理提供者或 sub-rules，会明确拒绝自动合并，保留旧配置。
 
 网页可查看、测速及重新载入本地代理提供者；这些提供者的“更新”按钮不会下载远程订阅。
 生成的 inline 规则提供者随主配置更新，没有独立远程更新任务。
-远程更新使用 `workbench mihomo update` 或每日任务，保证节点、组和规则使用同一批快照。
+远程更新使用 `workbench mihomo update subscription` 或每日任务，保证节点、组和规则使用同一批快照。
 快照在 `config/mihomo/subscriptions/`，本机源缓存为 `subscriptions.json`；均为私密数据，
 不进入 Git。Mac 保留当前和前一批提供者文件，便于配置加载失败时恢复。
 
@@ -249,8 +263,23 @@ GUI 与开源 daemon 的身份存储不同，需重新登录，可能产生新�
 Tailscale 官方说明：[tailscaled on macOS（含 Homebrew 系统服务安装方法）](https://github.com/tailscale/tailscale/wiki/Tailscaled-on-macOS)、
 [各 macOS 版本的区别与迁移要求](https://tailscale.com/docs/concepts/macos-variants)。
 
+DNS 统一使用 `redir-host` 返回真实 IP；安装、Clash Verge 导入及订阅更新生成配置时，
+覆盖订阅或旧本机覆写中的 `fake-ip` 模式，并移除 `fake-ip-*` 参数。
+当前核心的 `/configs` 不返回 DNS 设置，也不支持通过 PATCH 修改 DNS。
+Workbench 为 MetaCubeXD 增加兼容读取：增强模式从所选后端的
+`ui/workbench-dns.json` 读取，并标注“已保存配置”；该文件包含 DNS 启用状态、模式和
+已知默认解析器列表，每次成功生成配置后更新，不含订阅或带凭据的自定义解析器地址。
+此时 DNS 表单只读；读取失败显示 `unknown`。
+它不代表绕过 Workbench 手动加载的临时运行配置。配置页使用带版本的资源文件；
+每次兼容层升级后，启动脚本会一次性清理该面板路径下的离线缓存并重载，保留本地设置。
+旧页面仍显示 `fake-ip` 和空列表时，按 `⌘⇧R` 强制刷新，以加载缓存迁移脚本。
 DNS 启动解析使用多个独立公共解析器；节点域名解析同时保留 UDP 备用，避免 DoH 不可达时
 所有代理节点失效。验收需覆盖 AI 策略组的实际 HTTPS 请求，不能只检查 Google/Apple。
+通用 `nameserver` 列表保留原有条目，并补入阿里 `https://dns.alidns.com/dns-query`、
+腾讯 `https://doh.pub/dns-query`、Cloudflare `https://cloudflare-dns.com/dns-query`、
+Google `https://dns.google/dns-query` 和北师大 `172.16.213.102`。
+北师大 DNS 始终保留在同一个通用列表中，不限定域名或网络，也不是只作为 fallback；
+是否能响应取决于当前网络能否访问该校内地址。已有 MagicDNS 等专用域名策略继续保留。
 
 组件清单固定 Mihomo 1.19.34、MetaCubeXD 1.276.0，使用官方发布包及 SHA256。
 2026-11-23 排障时曾用签名校验通过的 Clash Verge 内置 1.19.33 恢复网络，旧版本保留

@@ -2,8 +2,13 @@
 
 此方案直接使用订阅商的完整 Clash/Mihomo YAML，保留节点、策略组与规则。
 `components/mihomo/component.toml` 固定官方二进制、网页版本及 SHA256。
-规则前置 Tailscale 和局域网直连；DNS 保留供应商设置并支持本机 hosts
-及 `.ts.net` MagicDNS。TUN 排除 Tailscale 接口和对应网段。
+规则前置 Tailscale 和局域网直连；DNS 统一使用 `redir-host` 返回真实 IP，
+保留供应商的上游解析设置并支持本机 hosts 及 `.ts.net` MagicDNS。
+生成配置时覆盖订阅或旧本机覆写中的 `fake-ip` 模式，并移除 `fake-ip-*` 参数，
+安装和订阅更新均遵循此设置。TUN 排除 Tailscale 接口和对应网段。
+通用 DNS 列表保留已有解析器，并补入阿里、腾讯、Cloudflare、Google 的 DoH 地址，
+以及北师大 `172.16.213.102`。校内 DNS 与其他服务器处于同一个 `nameserver` 列表，
+不限定域名、不按网络自动启停；校外是否可达取决于网络路由。已有 MagicDNS 专用策略保留。
 Steam 使用原生 HTTPS，平台服务和游戏回退组分开；
 [完整网络路径与排查](steamdeck-network.md)。系统 CA 信任不会自动传入 Steam 容器。
 
@@ -39,12 +44,29 @@ Mihomo 用户服务启动前检查该防火墙服务已激活；不要手动清�
 
 MetaCubeXD 用于选择策略组/节点、查看规则与连接，不是订阅 YAML 的完整编辑器。
 高级规则由订阅商 YAML 加本机覆盖管理。
+当前核心不提供 DNS 设置的读取/局部修改接口。Workbench 面板兼容层从所选后端读取
+已保存的 DNS 模式，并在 DNS 区域注明来源、禁用无效编辑；读取失败显示 `unknown`。
+元数据随成功配置生成更新，包含模式、启用状态和已知默认解析器列表，不包含订阅或带凭据的自定义 DNS 地址；
+通过其他方式临时加载的运行配置不在此快照范围内。配置页使用带版本的资源文件；
+升级兼容层后自动迁移面板离线缓存并重载一次，保留本地设置。旧页面未更新时强制刷新。
 
 ```sh
 # 下载订阅、校验并应用变化；没有变化时不重启：
-workbench mihomo update
+workbench mihomo update subscription
 workbench system check steamdeck
 ```
+
+更新操作拆分为三个目标：
+
+```sh
+wb mihomo update subscription  # 仅订阅和配置
+wb mihomo update core          # 仅内核；设置 capabilities，运行中的服务会重启
+wb mihomo update ui            # 仅 MetaCubeXD；刷新网页生效
+```
+
+不带目标只显示用法。内核、界面更新到仓库清单固定并校验 SHA256 的版本，不追踪上游 latest；
+界面更新会应用 DNS 兼容层，不兼容时保留旧版。内核启用失败会恢复旧指向并重启旧服务。
+`update core` 需在本机 Konsole 执行管理员授权；原本停止的服务保持停止。
 
 ## 每日订阅更新
 
@@ -61,13 +83,13 @@ workbench system check steamdeck
 # 下次执行时间
 workbench mihomo status
 # 手动执行一次相同的自动更新流程
-workbench mihomo update
+workbench mihomo update subscription
 # 查看后台和订阅更新日志（更新任务不输出订阅链接）
 workbench mihomo logs
 ```
 
 Mihomo 是默认且唯一代理后端。新机器需先执行 `workbench mihomo install` / `workbench mihomo apply` 完成配置。
-更新更换 Mihomo 二进制后重新执行 `workbench mihomo apply`，恢复文件 capabilities。
+`update core` 会为新内核设置所需 capabilities；手动更换二进制后需另行执行 `workbench mihomo apply`。
 SteamOS 保持只读；防火墙及专用授权文件由 `/etc/atomic-update.conf.d` 保留。
 Tailscale 的登录和 exit node 偏好保留。
 
@@ -193,7 +215,7 @@ Workbench 的 `mihomo_health.py` 只补充全体失效后的暂停与恢复：
 
 `~/Software/config/mihomo/subscription.url` 支持每行一个订阅 URL，第一行有效 URL 提供主规则，
 后续完整来源同时导入节点、策略组和规则（仅节点 YAML 也可用）。空行、整行 `#` 注释和重复 URL 会被忽略。
-运行 `workbench mihomo update` 统一更新；网页的提供者更新只重载本地快照。
+运行 `workbench mihomo update subscription` 统一更新；网页的提供者更新只重载本地快照。
 主订阅的 Steam / 游戏地区回退范围不会因为新增订阅而扩大。
 
 规则按 URL 顺序匹配，各源内部顺序不变；仅保留第一源最后的 MATCH 作为总兜底。

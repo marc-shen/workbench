@@ -22,7 +22,7 @@ Tailscale（macOS/Steam Deck）首次配置默认关闭接受 DNS、提供出口
 仅访问远端局域网可用 `wb tailscale set --accept-routes=true --exit-node=false`，互联网仍由本机 Mihomo 分流。
 Mac 使用出口节点前会检查托管 Mihomo 的实时 TUN 状态，避免两者争用路由导致网页无法访问。
 SteamOS 保持只读，应用、Python 和编译环境安装在用户目录。Tailscale 登录由本机用户完成。
-Mihomo 无订阅也会完整安装并提供本机/Tailscale 控制页面；之后填写 `Software/config/mihomo/subscription.url` 并运行 `wb mihomo update` 生效。
+Mihomo 无订阅也会完整安装并提供本机/Tailscale 控制页面；之后填写 `Software/config/mihomo/subscription.url` 并运行 `wb mihomo update subscription` 生效。
 
 macOS 完整安装包含 WezTerm、BetterDisplay、Maccy、Ice（`jordanbaird-ice`）和 Keepresso（作者的 Homebrew tap：`gyorgysh/keepresso/keepresso`，要求 macOS 14+），另提供可选的完整版 MacTeX（含图形应用）。
 所有支持平台（macOS、Steam Deck、Fedora、Ubuntu、Debian）的完整安装都包含 CrossDesk，
@@ -98,7 +98,9 @@ workbench fd update
 workbench fzf-tab update
 workbench ruff check --probe
 workbench emacs restart
-workbench mihomo update
+workbench mihomo update subscription
+workbench mihomo update core  # 内核：仓库固定版本
+workbench mihomo update ui    # 网页界面：仓库固定版本
 workbench gcc install
 workbench texlive install
 ```

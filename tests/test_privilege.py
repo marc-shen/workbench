@@ -14,6 +14,11 @@ import macos_network
 class PrivilegeTests(unittest.TestCase):
     steps=[{'component':'platform','action':'install'},{'component':'mihomo','action':'apply'}]
 
+    def test_only_core_update_needs_administrator_privileges(self):
+        for target in ('core','ui','subscription'):
+            step={'component':'mihomo','action':'update','command':['component.py','mihomo','update',target]}
+            self.assertEqual(privilege.needs_admin([step]),target=='core')
+
     def test_one_authentication_and_keepalive_stop_on_failure(self):
         stop=Mock();stop.wait.side_effect=[False,True]
         worker=Mock()

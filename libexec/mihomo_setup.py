@@ -29,7 +29,7 @@ def prepare_subscription_file(folder):
     folder.chmod(0o700)
     source = folder / 'subscription.url'
     if not source.exists():
-        write(source, '# 每行一个 Clash YAML 订阅链接；保存后运行 wb mihomo update。\n', 0o600)
+        write(source, '# 每行一个 Clash YAML 订阅链接；保存后运行 wb mihomo update subscription。\n', 0o600)
     else:
         source.chmod(0o600)
 
@@ -68,4 +68,4 @@ def mark_subscription_state(folder, records):
     else:
         write(marker, 'Waiting for subscription.url\n', 0o600)
         print('Mihomo 已安装，当前为直连待配置模式（TUN 关闭）。')
-        print('请编辑 ' + str(folder / 'subscription.url') + '，然后运行 wb mihomo update。')
+        print('请编辑 ' + str(folder / 'subscription.url') + '，然后运行 wb mihomo update subscription。')

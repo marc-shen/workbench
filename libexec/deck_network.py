@@ -221,7 +221,7 @@ def prepare_service(root, service):
         prepare(root)
 
 
-def dispatch(root, service, action):
+def dispatch(root, service, action, target=None):
     if action == 'prepare':
         prepare_service(root, service)
     elif action == 'activate':
@@ -231,8 +231,16 @@ def dispatch(root, service, action):
         elif service == 'tailscale': authorize(root)
     elif action == 'update':
         if service == 'mihomo':
-            from mihomo_deck import daily_update
-            daily_update(root)
+            if target is None:
+                print('用法：wb mihomo update <subscription|core|ui>')
+            elif target=='subscription':
+                from mihomo_deck import daily_update
+                daily_update(root)
+            else:
+                from mihomo_deck import ensure_yaml
+                if not ensure_yaml(root,'update',target):return 0
+                from mihomo_updates import update_asset
+                update_asset(root,target,'steamdeck')
         elif service == 'tailscale':
             install_tailscale(root)
             authorize(root, update=True)
@@ -266,13 +274,14 @@ def dispatch(root, service, action):
 
 def build_parser():
     parser = argparse.ArgumentParser(prog='workbench network backend', description=__doc__,
-        epilog='prepare: install pinned clients/config; activate: initial local authorization; update: refresh managed content; start/stop/restart: backend service; status/check/logs: inspect; open: GUI/web console. Mihomo update refreshes the subscription; Tailscale update installs upstream stable.')
+        epilog='Mihomo update requires subscription, core or ui. Tailscale update installs upstream stable.')
     parser.add_argument('--prefix', type=Path, default=Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))))
     sub = parser.add_subparsers(dest='service', required=True)
     sub.add_parser('list', help='List services and supported actions without changing anything')
     for service in ('all',) + SERVICES:
         command = sub.add_parser(service, help='All network services' if service == 'all' else service + ' management')
         command.add_argument('action', choices=ACTIONS, help='Supported network service actions')
+        command.add_argument('target', nargs='?', choices=('subscription','core','ui'))
     return parser
 
 
@@ -285,6 +294,10 @@ def main(argv=None):
     if not is_steamdeck() or platform.machine() != 'x86_64' or os.geteuid() == 0:
         raise RuntimeError('Run as the regular user on an x86_64 Steam Deck')
     root = args.prefix.expanduser().absolute()
+    if args.target and (args.service != 'mihomo' or args.action != 'update'):
+        raise RuntimeError('更新目标仅用于 mihomo update')
+    if args.service=='mihomo' and args.action=='update' and args.target=='core' and os.environ.get('SSH_CONNECTION'):
+        raise RuntimeError('Run core update in local Konsole for administrator authorization')
     services = SERVICES if args.service == 'all' else (args.service,)
     preflight(services, args.action)
     # Network comes up before the proxy and goes down after it.
@@ -297,7 +310,7 @@ def main(argv=None):
     result = 0
     for service in services:
         print('[' + service + '] ' + args.action, flush=True)
-        result = max(result, dispatch(root, service, args.action) or 0)
+        result = max(result, (dispatch(root,service,args.action,args.target) if args.target else dispatch(root,service,args.action)) or 0)
     if args.action == 'prepare':
         deploy(root, services)
         refresh_desktop_cache()

@@ -16,6 +16,7 @@ import yaml
 import mihomo_setup as setup
 import macos_network as mac
 import mihomo_deck as deck
+from mihomo_dns import DEFAULT_NAMESERVERS
 
 
 class SetupFixture:
@@ -28,6 +29,42 @@ class SetupFixture:
 
 
 class SetupTests(SetupFixture, unittest.TestCase):
+    def test_generated_dns_uses_real_ips_even_with_legacy_subscription_and_overrides(self):
+        ui=self.root/'apps/metacubexd/current';ui.mkdir(parents=True)
+        (ui/'index.html').touch()
+        legacy_dns={'enhanced-mode':'fake-ip','fake-ip-range':'198.18.0.1/16',
+                    'fake-ip-range6':'fdfe:dcba:9876::1/64','fake-ip-filter':['*.lan'],
+                    'fake-ip-filter-mode':'blacklist','fake-ip-ttl':1,
+                    'nameserver':['https://dns.alidns.com/dns-query'],
+                    'nameserver-policy':{'+.corp.example':'10.0.0.53'}}
+        for builder in (mac.refresh,deck.refresh_config):
+            for source in ('default','subscription','overrides'):
+                with self.subTest(builder=builder.__name__,source=source):
+                    provider=copy.deepcopy(self.provider)
+                    overrides=self.folder/'overrides.yaml'
+                    overrides.unlink(missing_ok=True)
+                    if source=='subscription':provider['dns']=copy.deepcopy(legacy_dns)
+                    if source=='overrides':mac.dump_yaml(overrides,{'dns':legacy_dns})
+                    records=[{'url':None,'document':provider}]
+                    with patch.object(mac,'load_optional',return_value=records), \
+                            patch.object(deck,'load_optional',return_value=records), \
+                            patch.object(mac.sp,'run',return_value=Mock(returncode=0)), \
+                            patch.object(mac,'api',side_effect=OSError), \
+                            patch('deck_network.tailscale_ip',return_value='100.100.3.4'):
+                        builder(self.root)
+                    dns=yaml.safe_load((self.folder/'config.yaml').read_text())['dns']
+                    self.assertEqual(dns['enhanced-mode'],'redir-host')
+                    self.assertEqual(json.loads((ui/'workbench-dns.json').read_text())['dns']['enhanced-mode'],
+                                     'redir-host')
+                    self.assertFalse(any(key.startswith('fake-ip-') for key in dns))
+                    self.assertEqual(dns['nameserver-policy']['+.ts.net'],'100.100.100.100')
+                    for resolver in DEFAULT_NAMESERVERS:
+                        self.assertEqual(dns['nameserver'].count(resolver),1)
+                    self.assertNotIn('+.bnu.edu.cn',dns['nameserver-policy'])
+                    if source!='default':
+                        self.assertEqual(dns['nameserver'][:len(legacy_dns['nameserver'])],legacy_dns['nameserver'])
+                        self.assertEqual(dns['nameserver-policy']['+.corp.example'],'10.0.0.53')
+
     def test_pending_config_is_complete_and_never_intercepts_traffic(self):
         for builder in (mac.refresh,deck.refresh_config):
             with self.subTest(builder=builder.__name__), patch.object(mac.sp,'run',return_value=Mock(returncode=0)), \
@@ -88,6 +125,7 @@ class SetupTests(SetupFixture, unittest.TestCase):
             (app/filename).touch()
         def link(source,target,root):target.symlink_to(source)
         with patch.object(deck,'ensure_yaml',return_value=True), \
+                patch('mihomo_dashboard.install'), \
                 patch.object(deck,'read_toml',return_value={'install':{'assets':{
                     'mihomo':{'version':'test'},'metacubexd':{'version':'test'}}}}), \
                 patch('deck_network.link',side_effect=link),patch.object(deck,'refresh_config') as refresh, \

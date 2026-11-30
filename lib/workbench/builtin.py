@@ -89,6 +89,14 @@ def main(name, argv):
         return backend('language-servers.py', {'list': 'plan', 'update': 'upgrade'}.get(action, action), install['storage_name'], *args)
     if kind == 'network':
         service = install['service']
+        if service == 'mihomo' and action == 'update':
+            if not args:
+                print('用法：wb mihomo update <subscription|core|ui>\n'
+                      '  subscription  更新订阅\n  core          更新内核\n  ui            更新 MetaCubeXD 网页界面')
+                return 0
+            if len(args) != 1 or args[0] not in ('subscription', 'core', 'ui'):
+                raise RuntimeError('用法：wb mihomo update <subscription|core|ui>')
+            return backend('macos_network.py' if platform == 'macos' else 'deck_network.py', service, action, args[0])
         if service == 'tailscale' and action in ('set', 'show'):
             sys.path.insert(0, str(REPO / 'libexec'))
             import tailscale_settings

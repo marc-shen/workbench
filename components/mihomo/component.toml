@@ -21,7 +21,9 @@ description = "检查配置和安装状态"
 description = "补齐缺失项目，保留已有安装"
 
 [actions.update]
-description = "显式更新已选择的项目"
+description = "分别更新订阅、内核或网页界面"
+arguments = "<subscription|core|ui>"
+targets = ["subscription", "core", "ui"]
 
 [actions.apply]
 description = "首次授权、安装系统服务并启用"
