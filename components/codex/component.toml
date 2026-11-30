@@ -1,0 +1,30 @@
+schema = 1
+name = "codex"
+description = "Codex（官方独立 CLI）"
+category = "development"
+tags = ["ai", "coding-agent"]
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/ai_cli.py", "codex"]
+arguments = ""
+
+[actions.list]
+description = "查看安装版本、渠道与路径"
+
+[actions.check]
+description = "本地检查 CLI 入口与版本，无需登录"
+
+[actions.install]
+description = "使用官方安装器补齐，保留已有可用安装"
+
+[actions.update]
+description = "运行官方安装器更新 CLI"
+
+[install]
+kind = "ai-cli"
+provider = "upstream"
+command = "codex"
+url = "https://chatgpt.com/codex/install.sh"
+shell = "/bin/sh"
+args = []
+channel = "latest"

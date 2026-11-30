@@ -119,6 +119,12 @@ bindkey '^I' capture-complete
         self.assertTrue({'list', 'check', 'install', 'update'} <= self.complete('workbench fzf-tab '))
         self.assertTrue({'fzf-tab', 'zsh-autosuggestions'} <= self.complete('workbench '))
 
+    def test_self_update_is_top_level_and_only_completes_flags(self):
+        self.assertIn('self-update', self.complete('wb '))
+        matches = self.complete('wb self-update --')
+        self.assertTrue({'--help', '--plan', '--json'} <= matches)
+        self.assertNotIn('update', matches)
+
     def test_workbench_components_have_distinct_category_groups(self):
         names=self.complete('workbench --platform macos ')
         self.assertIn('font',names)

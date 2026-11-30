@@ -1,0 +1,12 @@
+schema = 1
+name = "self-update"
+description = "快进拉取 Workbench 自身更新"
+kind = "command"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/self-update.py"]
+arguments = ""
+implicit_action = "update"
+
+[actions.update]
+description = "拉取当前分支的上游更新，保留本地修改"

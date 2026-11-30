@@ -26,6 +26,8 @@ def discover(repo, root):
             actions = spec.get('actions', {})
             if not isinstance(actions, dict) or not actions or any(not NAME.fullmatch(a) for a in actions):
                 raise RuntimeError('Invalid actions: ' + str(path))
+            if 'implicit_action' in spec and (not isinstance(spec['implicit_action'], str) or spec['implicit_action'] not in actions):
+                raise RuntimeError('Unknown implicit action: ' + str(path))
             for action, info in actions.items():
                 if not isinstance(info, dict) or not isinstance(info.get('description'), str):
                     raise RuntimeError('Action requires a description: ' + str(path) + ' ' + action)

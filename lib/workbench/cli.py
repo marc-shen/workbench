@@ -63,9 +63,9 @@ def workflow(components, action, args, repo, root, platform):
 
 def main(argv=None):
     parser = ArgumentParser(prog='workbench', add_help=False, formatter_class=argparse.RawDescriptionHelpFormatter,
-        usage='workbench [options] [list]\n       workbench [options] <component> <action> [<target> ...]',
+        usage='workbench [options] [list]\n       workbench [options] self-update [--plan]\n       workbench [options] <component> <action> [<target> ...]',
         description='跨平台工作站管理。无参数或 list 列出组件；<参数> 必填，[参数] 可选，... 可重复。',
-        epilog='示例：\n  workbench node list\n  workbench fd update --plan\n  workbench components create my-app')
+        epilog='示例：\n  workbench self-update\n  workbench node list\n  workbench fd update --plan\n  workbench components create my-app')
     parser._positionals.title = '位置参数'
     parser._optionals.title = '选项'
     parser.add_argument('-h', '--help', action='help', help='显示帮助')
@@ -110,6 +110,10 @@ def main(argv=None):
                 print('\n'.join(completion.component_groups(components, platform)))
             elif args.component in components:
                 spec = components[args.component]
+                if spec.get('implicit_action'):
+                    if args.complete == 'options':
+                        print('\n'.join(completion.options(spec, spec['implicit_action'])))
+                    return 0
                 if args.complete == 'actions':
                     print('\n'.join(spec['actions']))
                 elif args.complete == 'action-descriptions':
@@ -148,6 +152,10 @@ def main(argv=None):
         if args.component not in components:
             raise RuntimeError('Unknown component: ' + args.component + '; run workbench list')
         spec = components[args.component]
+        if spec.get('implicit_action'):
+            if rest and not all(item in ('help', '-h', '--help') for item in rest):
+                raise RuntimeError(args.component + ' 只接受 --help、--plan 和 --json')
+            rest = [spec['implicit_action'], *('--help' if item == 'help' else item for item in rest)]
         if not rest or rest[0] in ('help', '-h', '--help'):
             component_help(console, args.component, spec)
             return 0

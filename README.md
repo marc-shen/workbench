@@ -116,7 +116,53 @@ workbench texlive install
 Homebrew、dnf、apt、uv、Pixi、nvm 是安装方式，不作为软件用途分类。
 Environment Modules 的 `module load/list/unload` 保持原有含义。
 
+## AI 编程 CLI
+
+五个平台的完整工作站方案均包含 Claude Code、OpenCode 和 Codex CLI；
+`base` 保持轻量，也可单独安装这些组件。三个组件均使用官方原生安装器，无需 npm、Node.js 或 sudo：
+
+| 组件 | 官方安装入口 | 渠道与位置 |
+| --- | --- | --- |
+| `claude-code` | [Claude Code](https://code.claude.com/docs/en/setup)：`https://claude.ai/install.sh` | `stable`，`~/.local/bin/claude` |
+| `opencode` | [OpenCode](https://opencode.ai/docs/)：`https://opencode.ai/v2/install` | V2，`~/.opencode/bin/opencode` |
+| `codex` | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli.md)：`https://chatgpt.com/codex/install.sh` | `latest`，入口在 `Software/apps/codex/upstream/bin`；安装载荷由官方管理在 `${CODEX_HOME:-~/.codex}/packages/standalone` |
+
+```sh
+wb claude-code install
+wb opencode install
+wb codex install
+wb claude-code update
+wb opencode check
+wb codex list
+```
+
+安装器脚本下载到 `Software/downloads/<组件>/install.sh`，通过 shell 语法检查后执行，
+由官方安装器选择平台与 CPU 架构。成功运行 `--version` 后才发布 `Software/bin` 入口与安装记录；
+记录包含版本、来源、实际路径与安装脚本 SHA256（用于追溯，不等同于软件签名校验）。
+SteamOS 使用用户目录，不关闭系统只读保护。`--prefix` 只改变 Workbench 的入口、日志和记录目录，
+Claude Code、OpenCode 和 Codex 配置目录仍遵循官方规则，不伪造 HOME 或迁移账号数据。
+
+`install` 保留已有可用安装，包括 PATH 上已有的其他渠道安装，并补齐 Workbench 入口；
+`update` 运行官方原生安装器，切换 Workbench 入口，不卸载其他包管理器安装的副本。
+`check` 只验证本地入口和版本，不要求登录；`list` 优先显示上次安装记录。
+已有 OpenCode V1 不自动跨版本升级，需显式执行 `wb opencode update --migrate-v1`；
+V2 安装后的数据兼容性遵循上游迁移规则。OpenCode 替换可执行文件前保留恢复副本，
+安装或启动验证失败时恢复；Claude Code 和 Codex 的版本目录由官方安装器维护。
+失败后可以重跑原命令，Workbench 不发布失败安装的新记录。
+
+从 Workbench 入口启动 Claude Code 时关闭后台自动更新，通过 `wb claude-code update` 更新；
+直接运行其他入口不受此设置约束。OpenCode V2 默认提示更新，Codex 沿用官方更新机制，
+Workbench 不覆盖已有个人更新设置。首次使用分别运行 `claude`、`opencode`、`codex` 完成登录，
+账号、API Key、模型与会话数据不进入仓库。
+
 ## 统一操作
+
+使用 `wb self-update` 更新当前 `wb` 实际使用的 Workbench Git 仓库，
+跟随当前分支配置的上游执行 `git pull --ff-only`。更新后，下次 `wb` 命令即使用新代码。
+`wb self-update --plan`（可加 `--json`）只预览步骤，不联网、不写入。
+有未提交修改、未跟踪文件、未完成的 Git 操作、detached HEAD、缺少上游或分支分叉时会停止并提示处理方法，
+不会自动 stash、reset 或 rebase。源码压缩包安装不支持此命令，需先改用 Git 检出目录。
+该命令只更新仓库；部署更新后的配置使用 `wb profile apply`，补齐整机软件使用 `wb system install`。
 
 命令形式：`workbench <component> <action> [<target> ...] [options]`。
 `list` 查看，`check` 检查，`install` 补齐，`update` 显式升级，`apply` 应用配置。
@@ -124,6 +170,7 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 
 ```sh
 workbench node --help
+wb self-update                    # 快进拉取 Workbench 自身更新
 workbench emacs install --help
 workbench fd update --plan
 workbench --platform fedora system install --plan --json
@@ -152,7 +199,7 @@ fzf-tab 按默认 80×24 窗口使用 80% 高度；可输入文字筛选、用�
 bin/workbench                    公共入口
 lib/workbench/                   发现、校验、依赖计划、执行与输出
 components/<软件>/component.toml 软件的唯一声明，可附独立实现脚本
-commands/<命令>/command.toml     system/profile/components/providers/platform
+commands/<命令>/command.toml     system/profile/components/providers/platform/self-update
 providers/<后端>.toml            安装后端来源
 profiles/<方案>.toml             整机安装与检查步骤
 platforms/<系统>/platform.toml   平台信息和原生依赖

@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""User-scoped official AI CLI installers; never install Node or invoke sudo."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+
+from software import atomic_link, receipt, run
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'lib'))
+from workbench.data import read
+
+
+def configuration(name):
+    return read(REPO / 'components' / name / 'component.toml')['install']
+
+
+def native_path(root, name):
+    if name == 'claude-code':
+        return Path.home() / '.local/bin/claude'
+    if name == 'opencode':
+        return Path.home() / '.opencode/bin/opencode'
+    return root / 'apps/codex/upstream/bin/codex'
+
+
+def environment():
+    env = dict(os.environ)
+    # These installers must not inherit an unrelated release or daemon-only mode.
+    for key in ('VERSION', 'CODEX_RELEASE', 'CODEX_INSTALL_DAEMON_ONLY',
+                'CODEX_INSTALL_DEFER_SELECTION', 'CODEX_UPDATE_FROM_RELEASE'):
+        env.pop(key, None)
+    env['DISABLE_AUTOUPDATER'] = '1'
+    env.setdefault('SHELL', '/bin/bash')
+    if env.get('PROFILE_DOWNLOAD_PROXY'):
+        env['https_proxy'] = env['PROFILE_DOWNLOAD_PROXY']
+    return env
+
+
+def version(binary):
+    if not os.access(binary, os.X_OK):
+        return None
+    try:
+        result = sp.run([str(binary), '--version'], env=environment(),
+                        capture_output=True, text=True, timeout=30)
+    except (OSError, sp.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    match = re.search(r'\b\d+\.\d+\.\d+(?:[-+][\w.-]+)?', result.stdout)
+    return match.group() if match else None
+
+
+def record(root, name):
+    path = root / 'apps' / name / 'current/receipt.json'
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def locate(root, name, spec):
+    saved = record(root, name)
+    if saved:
+        # A broken managed install must not be masked by an unrelated PATH entry.
+        return Path(saved['binary']), saved
+    native = native_path(root, name)
+    if native.exists() or native.is_symlink():
+        return native, {}
+    found = shutil.which(spec['command'])
+    if found:
+        candidate = Path(found).absolute()
+        # Never adopt our own launcher as its own target after losing a receipt.
+        if candidate != root / 'bin' / spec['command'] and not candidate.resolve().is_relative_to(root / 'apps' / name):
+            return candidate, {}
+    return native, {}
+
+
+def publish(root, name, spec, binary, installed_version, backend, script_hash=None):
+    directory = root / 'apps' / name
+    directory.mkdir(parents=True, exist_ok=True)
+    app = Path(tempfile.mkdtemp(prefix=installed_version + '-', dir=directory))
+    launch = app / 'launch' / spec['command']
+    launch.parent.mkdir()
+    # Preserve the upstream launcher path: Codex also installs companion binaries.
+    launch.write_text('#!/bin/sh\nset -e\n' +
+                      ('export DISABLE_AUTOUPDATER=1\n' if name == 'claude-code' else '') +
+                      'exec ' + shlex.quote(str(binary)) + ' "$@"\n')
+    launch.chmod(0o755)
+    data = dict(name=name, version=installed_version, backend=backend, binary=str(binary),
+                url=spec['url'], channel=spec['channel'], installer_sha256=script_hash)
+    receipt(app, data)
+    atomic_link(app, directory / 'current', root)
+    atomic_link(directory / 'current/launch' / spec['command'], root / 'bin' / spec['command'], root)
+
+
+def download_installer(root, name, spec):
+    directory = root / 'downloads' / name
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / 'install.sh'
+    partial = directory / 'install.sh.download'
+    run(['curl', '-fL', '--retry', '3', '--connect-timeout', '20', '--max-time', '180',
+         '--proto', '=https', '--proto-redir', '=https', '--output', partial, spec['url']],
+        env=environment())
+    # Do not execute an HTML error page returned with HTTP 200.
+    if not partial.read_bytes().startswith(b'#!'):
+        raise RuntimeError('官方安装脚本格式异常：' + str(partial))
+    run([spec['shell'], '-n', partial])
+    partial.replace(script)
+    return script
+
+
+def run_installer(root, name, spec, script):
+    env = environment()
+    target = native_path(root, name)
+    if name == 'codex':
+        env.update(CODEX_INSTALL_DIR=str(target.parent), CODEX_NON_INTERACTIVE='1')
+    # Upstream sees its destination on PATH and does not need to edit shell rc files.
+    env['PATH'] = str(target.parent) + os.pathsep + env.get('PATH', os.defpath)
+    run([spec['shell'], script, *spec.get('args', [])], env=env, cwd=script.parent,
+        stdin=sp.DEVNULL)
+
+
+def install(root, name, spec, update=False, migrate_v1=False):
+    binary, saved = locate(root, name, spec)
+    installed_version = version(binary)
+    if installed_version and not update:
+        expected = root / 'apps' / name / 'current/launch' / spec['command']
+        entry = root / 'bin' / spec['command']
+        if not saved or not entry.is_symlink() or entry.resolve() != expected.resolve():
+            publish(root, name, spec, binary, installed_version,
+                    saved.get('backend', 'existing'), saved.get('installer_sha256'))
+        print(f'[SKIP] {name} {installed_version} 已安装；更新请运行 wb {name} update')
+        return
+    if name == 'opencode' and not migrate_v1:
+        # Check the upstream destination too, even if PATH currently selects V2.
+        versions = [installed_version, version(native_path(root, name))]
+        if any(v and v.startswith('1.') for v in versions):
+            raise RuntimeError('检测到 OpenCode V1；迁移至官方 V2 请显式运行 '
+                               'wb opencode update --migrate-v1（保留原有配置与数据）')
+    print(f'[INSTALL] {name}：下载并运行官方安装器（{spec["channel"]}）', flush=True)
+    script = download_installer(root, name, spec)
+    target = native_path(root, name)
+    # OpenCode replaces a single executable in place. Keep a recovery copy until
+    # the new binary passes its probe. Other installers manage version directories.
+    backup = None
+    if name == 'opencode' and target.is_file():
+        descriptor, filename = tempfile.mkstemp(prefix='opencode.previous-', dir=script.parent)
+        os.close(descriptor)
+        backup = Path(filename)
+        backup.unlink()
+        shutil.copy2(target, backup, follow_symlinks=False)
+    try:
+        run_installer(root, name, spec, script)
+        installed_version = version(target)
+        if not installed_version:
+            raise RuntimeError('官方安装器完成，但 --version 检查失败：' + str(target))
+        if name == 'opencode' and installed_version.startswith('1.'):
+            raise RuntimeError('官方 V2 安装入口返回了 V1，停止发布')
+    except BaseException:
+        if backup:
+            backup.replace(target)
+            print('[RESTORE] 已恢复 OpenCode 原可执行文件', flush=True)
+        raise
+    publish(root, name, spec, target, installed_version, 'official-installer',
+            hashlib.sha256(script.read_bytes()).hexdigest())
+    if backup:
+        backup.unlink()
+    print(f'[OK] {name} {installed_version}；首次使用请运行 {spec["command"]} 完成登录。')
+
+
+def inspect(root, name, spec, probe=False):
+    binary, saved = locate(root, name, spec)
+    installed_version = version(binary) if probe or not saved else saved.get('version')
+    ready = os.access(binary, os.X_OK) and bool(installed_version)
+    entry = root / 'bin' / spec['command']
+    if probe and saved:
+        expected = root / 'apps' / name / 'current/launch' / spec['command']
+        ready = ready and entry.is_symlink() and entry.resolve() == expected.resolve() and version(entry) == installed_version
+    print(f'[{"OK" if ready else "MISSING"}] {name} {installed_version or "-"}')
+    print('渠道：', saved.get('backend', 'existing' if ready else 'official-installer'))
+    print('位置：', binary)
+    if saved and not probe:
+        print('版本为上次记录；实时检查请运行 wb ' + name + ' check')
+    if name == 'opencode' and installed_version and installed_version.startswith('1.'):
+        print('已有 V1 已保留；迁移请运行 wb opencode update --migrate-v1')
+    return int(probe and not ready)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('name', choices=['claude-code', 'opencode', 'codex'])
+    parser.add_argument('action', choices=['install', 'update', 'check', 'list'])
+    parser.add_argument('--migrate-v1', action='store_true')
+    args = parser.parse_args()
+    if args.migrate_v1 and (args.name != 'opencode' or args.action != 'update'):
+        parser.error('--migrate-v1 仅用于 opencode update')
+    root = Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))).expanduser().resolve()
+    spec = configuration(args.name)
+    if args.action in ('list', 'check'):
+        return inspect(root, args.name, spec, probe=args.action == 'check')
+    install(root, args.name, spec, update=args.action == 'update', migrate_v1=args.migrate_v1)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, OSError, ValueError, sp.SubprocessError) as error:
+        print('ai-cli: ' + str(error), file=sys.stderr)
+        raise SystemExit(1)

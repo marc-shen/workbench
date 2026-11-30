@@ -1,0 +1,33 @@
+schema = 1
+name = "opencode"
+description = "OpenCode（官方 V2 CLI）"
+category = "development"
+tags = ["ai", "coding-agent"]
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/ai_cli.py", "opencode"]
+arguments = ""
+
+[actions.list]
+description = "查看安装版本、渠道与路径"
+
+[actions.check]
+description = "本地检查 CLI 入口与版本，无需登录"
+
+[actions.install]
+description = "使用官方安装器补齐，保留已有可用安装"
+
+[actions.update]
+description = "运行官方安装器更新 CLI"
+
+[actions.update.options]
+--migrate-v1 = "明确将已有 OpenCode V1 迁移至官方 V2"
+
+[install]
+kind = "ai-cli"
+provider = "upstream"
+command = "opencode"
+url = "https://opencode.ai/v2/install"
+shell = "/bin/bash"
+args = ["--no-modify-path"]
+channel = "v2"

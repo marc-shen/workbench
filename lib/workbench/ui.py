@@ -72,6 +72,8 @@ def component_help(console, name, spec, action=None, targets=()):
     info = spec['actions'][action] if action else spec
     arguments = info.get('arguments', spec.get('arguments', '[<target> ...]' if targets else ''))
     usage = 'workbench ' + name + ' ' + (action or '<action>')
+    if action and action == spec.get('implicit_action'):
+        usage = 'workbench ' + name
     if not action:
         arguments = '[<target> ...] [options]'
     elif info.get('options'):

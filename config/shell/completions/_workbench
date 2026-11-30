@@ -52,6 +52,10 @@ case $state in
     return 0 ;;
   args)
     component=$line[1]
+    if [[ $component == self-update ]]; then
+      compadd -- --help --plan --json
+      return 0
+    fi
     if [[ $component == list ]]; then
       case $words[CURRENT-1] in
         --category) choices=("${(@f)$("$helper" --complete categories 2>/dev/null)}"); compadd -a choices ;;

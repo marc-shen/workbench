@@ -3,6 +3,10 @@ _workbench_complete() {
  local current=${COMP_WORDS[COMP_CWORD]} component=${COMP_WORDS[1]-} action=${COMP_WORDS[2]-} values
  local helper=${WORKBENCH_HOME:-${SOFTWARE_HOME:-$HOME/Software}/config/workbench}/bin/workbench
  [[ ! -x ${SOFTWARE_HOME:-$HOME/Software}/bin/workbench ]] || helper=${SOFTWARE_HOME:-$HOME/Software}/bin/workbench
+ if [[ $component == self-update ]]; then
+  COMPREPLY=($(compgen -W '--help --plan --json' -- "$current"))
+  return
+ fi
  case ${COMP_WORDS[COMP_CWORD-1]} in
   --category) values=$("$helper" --complete categories); COMPREPLY=($(compgen -W "$values" -- "$current")); return;;
   --tag) values=$("$helper" --complete tags); COMPREPLY=($(compgen -W "$values" -- "$current")); return;;
@@ -15,3 +19,4 @@ _workbench_complete() {
  COMPREPLY=($(compgen -W "$values" -- "$current"))
 }
 complete -F _workbench_complete workbench
+complete -F _workbench_complete wb

@@ -63,6 +63,21 @@ action = "install"
 args = []
 
 [[install]]
+component = "claude-code"
+action = "install"
+args = []
+
+[[install]]
+component = "opencode"
+action = "install"
+args = []
+
+[[install]]
+component = "codex"
+action = "install"
+args = []
+
+[[install]]
 component = "fzf-tab"
 action = "install"
 args = []
@@ -209,6 +224,21 @@ args = []
 
 [[check]]
 component = "node"
+action = "check"
+args = []
+
+[[check]]
+component = "claude-code"
+action = "check"
+args = []
+
+[[check]]
+component = "opencode"
+action = "check"
+args = []
+
+[[check]]
+component = "codex"
 action = "check"
 args = []
 
