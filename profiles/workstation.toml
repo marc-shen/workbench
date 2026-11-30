@@ -63,17 +63,7 @@ action = "install"
 args = []
 
 [[install]]
-component = "claude-code"
-action = "install"
-args = []
-
-[[install]]
-component = "opencode"
-action = "install"
-args = []
-
-[[install]]
-component = "codex"
+component = "ai-agent"
 action = "install"
 args = []
 
@@ -228,17 +218,7 @@ action = "check"
 args = []
 
 [[check]]
-component = "claude-code"
-action = "check"
-args = []
-
-[[check]]
-component = "opencode"
-action = "check"
-args = []
-
-[[check]]
-component = "codex"
+component = "ai-agent"
 action = "check"
 args = []
 

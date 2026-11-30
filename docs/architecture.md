@@ -10,6 +10,11 @@ Shell、Emacs Lisp、Brewfile、Mihomo YAML 等第三方配置保留原生格式
 `category` 是唯一用途分类，`tags` 描述辅助能力；分类不决定安装来源或执行顺序。
 分类定义在 `catalog/categories.toml`。独立组件可引用共享后端，也可使用自身的任意可执行脚本。
 
+分组入口使用 `kind = "group"` 和 `members = ["组件名", ...]`，不需要 `entrypoint`。
+例如 `commands/ai-agent/command.toml` 将安装、更新、检查和列表操作展开为三个软件组件的同名操作，
+复用计划、锁、进度和日志。成员必须是支持分组所声明操作与平台的软件组件；
+依赖声明在软件组件上，不能引用分组，分组之间不能嵌套。
+
 ```toml
 schema = 1
 name = "my-app"

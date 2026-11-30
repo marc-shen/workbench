@@ -1,0 +1,22 @@
+schema = 1
+name = "ai-agent"
+description = "统一管理 Claude Code、OpenCode 和 Codex"
+kind = "group"
+category = "ai-agent"
+tags = ["ai", "coding-agent"]
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+requires = []
+members = ["claude-code", "opencode", "codex"]
+arguments = ""
+
+[actions.list]
+description = "查看全部 AI 编程助手的安装状态"
+
+[actions.install]
+description = "安装全部 AI 编程助手，跳过已有可用安装"
+
+[actions.update]
+description = "更新全部 AI 编程助手"
+
+[actions.check]
+description = "检查全部 AI 编程助手"

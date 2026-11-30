@@ -39,7 +39,15 @@ def discover(repo, root):
                                                         for k, v in options.items()):
                     raise RuntimeError('options must map option syntax to descriptions: ' + str(path))
             entry = spec.get('entrypoint')
-            if not isinstance(entry, list) or not entry or any(not isinstance(x, str) for x in entry):
+            if spec.get('kind') == 'group':
+                members = spec.get('members')
+                if (not isinstance(members, list) or not members
+                        or any(not isinstance(member, str) or not NAME.fullmatch(member) for member in members)
+                        or len(set(members)) != len(members)):
+                    raise RuntimeError('Group requires unique component members: ' + str(path))
+                if spec.get('requires'):
+                    raise RuntimeError('Declare group dependencies on its members: ' + str(path))
+            elif not isinstance(entry, list) or not entry or any(not isinstance(x, str) for x in entry):
                 raise RuntimeError('entrypoint must be an argv array: ' + str(path))
             if not isinstance(spec.get('platforms'), list) or not spec['platforms']:
                 raise RuntimeError('platforms required: ' + str(path))
@@ -49,6 +57,17 @@ def discover(repo, root):
         for dependency in spec.get('requires', []):
             if dependency not in components:
                 raise RuntimeError(name + ': unknown dependency ' + dependency)
+            if components[dependency].get('kind') == 'group':
+                raise RuntimeError(name + ': depend on individual components, not group ' + dependency)
+        if spec.get('kind') == 'group':
+            for member in spec['members']:
+                if member not in components or components[member].get('kind') in ('command', 'group'):
+                    raise RuntimeError(name + ': invalid software member ' + member)
+                for action in spec['actions']:
+                    if action not in components[member]['actions'] or any(
+                            not supported(components[member], action, platform)
+                            for platform in spec['actions'][action].get('platforms', spec['platforms'])):
+                        raise RuntimeError(name + ': member does not support group action/platform: ' + member + ' ' + action)
     # Validate cycles even when only displaying help.
     order(components, list(components))
     return components

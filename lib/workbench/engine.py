@@ -32,6 +32,21 @@ def plan(components, name, action, args, repo, root, platform, dependencies=True
     spec = components[name]
     if action not in spec['actions']:
         raise RuntimeError(name + ': unsupported action ' + action)
+    if spec.get('kind') == 'group':
+        if args:
+            raise RuntimeError(name + ' ' + action + ' takes no targets or member-specific options')
+        if not supported(spec, action, platform):
+            raise RuntimeError(f'{name} {action} is not supported on {platform}')
+        # Expand before execution: one lock/log, accurate --plan, and each member
+        # receives update/check/list itself instead of becoming an install dependency.
+        steps, seen = [], set()
+        for member in spec['members']:
+            for step in plan(components, member, action, [], repo, root, platform, dependencies):
+                key = (step['component'], step['action'], tuple(step['command']))
+                if key not in seen:
+                    steps.append(step)
+                    seen.add(key)
+        return steps
     names = order(components, [name]) if dependencies and action in ('install', 'update') else [name]
     steps = []
     providers = set()

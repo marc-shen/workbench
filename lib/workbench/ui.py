@@ -75,7 +75,7 @@ def component_help(console, name, spec, action=None, targets=()):
     if action and action == spec.get('implicit_action'):
         usage = 'workbench ' + name
     if not action:
-        arguments = '[<target> ...] [options]'
+        arguments = '[options]' if spec.get('kind') == 'group' else '[<target> ...] [options]'
     elif info.get('options'):
         arguments = ' '.join(filter(None, [arguments, *('[' + option + ']' for option in info['options'])]))
     console.title('用法')

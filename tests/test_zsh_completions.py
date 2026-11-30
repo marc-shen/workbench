@@ -125,6 +125,11 @@ bindkey '^I' capture-complete
         self.assertTrue({'--help', '--plan', '--json'} <= matches)
         self.assertNotIn('update', matches)
 
+    def test_ai_agent_group_completes_actions(self):
+        self.assertIn('ai-agent', self.complete('wb '))
+        self.assertTrue({'install', 'update', 'check', 'list'} <= self.complete('wb ai-agent '))
+        self.assertIn('--plan', self.complete('wb ai-agent install --'))
+
     def test_workbench_components_have_distinct_category_groups(self):
         names=self.complete('workbench --platform macos ')
         self.assertIn('font',names)

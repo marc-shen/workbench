@@ -115,13 +115,14 @@ workbench texlive install
 | fonts | 工作站字体（macOS） |
 
 每个软件只有一个主分类，可拥有多个标签。分类用于显示与筛选，依赖直接指向组件。
+`ai-agent` 同时提供分组操作入口，可以通过 `wb ai-agent install` 安装其中的三个工具。
 Homebrew、dnf、apt、uv、Pixi、nvm 是安装方式，不作为软件用途分类。
 Environment Modules 的 `module load/list/unload` 保持原有含义。
 
 ## AI 编程 CLI
 
 五个平台的完整工作站方案均包含 Claude Code、OpenCode 和 Codex CLI；
-三个组件统一归入 `ai-agent`（AI 编程助手）分类，可用 `wb list --category ai-agent` 查看。
+三个组件统一归入 `ai-agent`（AI 编程助手）分类，使用 `wb ai-agent` 查看分组操作帮助。
 `base` 保持轻量，也可单独安装这些组件。三个组件均使用官方原生安装器，无需 npm、Node.js 或 sudo：
 
 | 组件 | 官方安装入口 | 渠道与位置 |
@@ -131,6 +132,13 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 | `codex` | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli.md)：`https://chatgpt.com/codex/install.sh` | `latest`，入口在 `Software/apps/codex/upstream/bin`；安装载荷由官方管理在 `${CODEX_HOME:-~/.codex}/packages/standalone` |
 
 ```sh
+wb ai-agent install         # 一次安装 Claude Code、OpenCode 和 Codex
+wb ai-agent update          # 更新三个工具
+wb ai-agent check           # 检查三个工具
+wb ai-agent list            # 查看三个工具的安装状态
+wb ai-agent install --plan  # 预览三个安装步骤，不下载或写入
+
+# 也可以单独管理
 wb claude-code install
 wb opencode install
 wb codex install
@@ -138,6 +146,11 @@ wb claude-code update
 wb opencode check
 wb codex list
 ```
+
+分组操作复用各组件的官方安装逻辑，共用一份执行日志和锁。
+完整工作站方案也通过这个分组安装和检查三个工具。
+安装或更新中途失败会停止，修复后重跑即可；`check` 会检查全部成员并汇总失败状态。
+各组件专有参数仍使用独立命令，例如 `wb opencode update --migrate-v1`。
 
 安装器脚本下载到 `Software/downloads/<组件>/install.sh`，通过 shell 语法检查后执行，
 由官方安装器选择平台与 CPU 架构。成功运行 `--version` 后才发布 `Software/bin` 入口与安装记录；
