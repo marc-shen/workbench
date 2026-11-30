@@ -250,6 +250,33 @@ class TailscaledTests(unittest.TestCase):
             service.assert_called_once_with(operation)
             admin.assert_not_called()
 
+    def test_declined_subnet_routes_warn_without_failing_check_or_changing_preferences(self):
+        warning = 'Some peers are advertising routes but --accept-routes is false'
+        data = {'BackendState': 'Running', 'Health': [warning]}
+        with patch.object(ts, 'installed', return_value=True), patch.object(ts, 'loaded', return_value=True), \
+                patch.object(ts.sp, 'run', return_value=Mock(stdout=json.dumps(data))), \
+                patch.object(ts, 'admin') as admin, patch.object(ts, 'service') as service:
+            self.assertEqual(ts.status(check=True), 0)
+        self.assertIn('WARNING: ' + warning, self.output.getvalue())
+        self.assertIn('tailscale: OK', self.output.getvalue())
+        self.assertNotIn('PENDING:', self.output.getvalue())
+        admin.assert_not_called()
+        service.assert_not_called()
+
+    def test_route_warning_does_not_hide_other_health_errors_or_missing_login(self):
+        warning = 'Some peers are advertising routes but --accept-routes is false'
+        for state, health in [('Running', [warning, 'Unable to connect to the control server']),
+                              ('NeedsLogin', [warning])]:
+            with self.subTest(state=state):
+                self.output.seek(0); self.output.truncate()
+                data = {'BackendState': state, 'Health': health}
+                with patch.object(ts, 'installed', return_value=True), patch.object(ts, 'loaded', return_value=True), \
+                        patch.object(ts.sp, 'run', return_value=Mock(stdout=json.dumps(data))):
+                    self.assertEqual(ts.status(check=True), 1)
+                self.assertIn('WARNING: ' + warning, self.output.getvalue())
+                self.assertIn('PENDING:', self.output.getvalue())
+                self.assertNotIn('tailscale: OK', self.output.getvalue())
+
     def test_all_mutating_service_actions_share_sudo_session(self):
         for action in ('install', 'update', 'apply', 'start', 'stop', 'restart', 'set'):
             self.assertTrue(needs_admin([dict(component='tailscale', action=action)]))

@@ -218,7 +218,12 @@ def status(check=False):
             data = {}
         state = data.get('BackendState', 'unavailable')
         print('tailscaled 系统服务: ' + state)
-        issues.extend(data.get('Health') or [])
+        for health in data.get('Health') or []:
+            if health == 'Some peers are advertising routes but --accept-routes is false':
+                # Declining optional subnet routes is a valid user preference.
+                print('WARNING:', health)
+            else:
+                issues.append(health)
         if state not in ('Running', 'Stopped'):
             issues.append('登录/设备授权待完成：wb tailscale apply' if state in ('NeedsLogin', 'NeedsMachineAuth')
                           else '无法读取 tailscaled 状态：wb tailscale logs')
