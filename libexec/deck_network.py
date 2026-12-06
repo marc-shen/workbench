@@ -18,7 +18,7 @@ from config_data import network_sources
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATES = REPO / 'platforms/steamdeck/network'
 SERVICES = ('mihomo', 'tailscale')
-ACTIONS = ('prepare', 'activate', 'update', 'start', 'stop', 'restart', 'status', 'check', 'open', 'logs')
+ACTIONS = ('prepare', 'activate', 'update', 'fix', 'start', 'stop', 'restart', 'status', 'check', 'open', 'logs')
 CAPS = ('cap_net_admin', 'cap_net_raw', 'cap_net_bind_service', 'cap_sys_ptrace', 'cap_dac_read_search')
 
 
@@ -222,7 +222,14 @@ def prepare_service(root, service):
 
 
 def dispatch(root, service, action, target=None):
-    if action == 'prepare':
+    if action == 'fix':
+        if service != 'mihomo':
+            raise RuntimeError('fix 仅用于 mihomo')
+        from mihomo_deck import ensure_yaml
+        if not ensure_yaml(root,'fix'):return 0
+        from mihomo_fix import fix_dashboard
+        fix_dashboard(root,'steamdeck')
+    elif action == 'prepare':
         prepare_service(root, service)
     elif action == 'activate':
         if service == 'mihomo':
@@ -289,13 +296,16 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.service == 'list':
         for service in SERVICES:
-            print(service + ': ' + ' '.join({'prepare': 'install', 'activate': 'apply'}.get(a, a) for a in ACTIONS))
+            print(service + ': ' + ' '.join({'prepare': 'install', 'activate': 'apply'}.get(a, a)
+                  for a in ACTIONS if a != 'fix' or service == 'mihomo'))
         return 0
     if not is_steamdeck() or platform.machine() != 'x86_64' or os.geteuid() == 0:
         raise RuntimeError('Run as the regular user on an x86_64 Steam Deck')
     root = args.prefix.expanduser().absolute()
     if args.target and (args.service != 'mihomo' or args.action != 'update'):
         raise RuntimeError('更新目标仅用于 mihomo update')
+    if args.action == 'fix' and args.service != 'mihomo':
+        raise RuntimeError('fix 仅用于 mihomo')
     if args.service=='mihomo' and args.action=='update' and args.target=='core' and os.environ.get('SSH_CONNECTION'):
         raise RuntimeError('Run core update in local Konsole for administrator authorization')
     services = SERVICES if args.service == 'all' else (args.service,)

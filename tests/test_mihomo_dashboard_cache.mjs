@@ -35,4 +35,14 @@ assert.equal(reloads, 1);
 vm.runInNewContext(source, context);
 await task;
 assert.equal(reloads, 1, 'Must not create a reload loop');
+// A repair of the same pinned version still has to evict caches left by an
+// intervening upstream update, despite a previous successful migration.
+const repaired = source.replace('test-revision', 'repair-revision');
+vm.runInNewContext(repaired, context);
+await task;
+assert.equal(reloads, 2);
+assert.equal(stored.get('selectedEndpoint'), 'keep-me');
+vm.runInNewContext(repaired, context);
+await task;
+assert.equal(reloads, 2, 'A repair must also reload only once');
 console.log('Cache migration: dashboard-only invalidation, retained settings, and single reload PASS');

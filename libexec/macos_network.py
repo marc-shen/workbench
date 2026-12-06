@@ -456,7 +456,7 @@ def pending(root):
 def main():
     global TSBIN
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--prefix',type=Path,default=ROOT)
-    p.add_argument('service',choices=['mihomo','tailscale']);p.add_argument('action',choices=['install','update','apply','start','stop','restart','status','check','logs','open','expose'])
+    p.add_argument('service',choices=['mihomo','tailscale']);p.add_argument('action',choices=['install','update','fix','apply','start','stop','restart','status','check','logs','open','expose'])
     p.add_argument('target', nargs='?', choices=['subscription','core','ui'])
     p.add_argument('--mode', choices=tailscale_variants.MODES)
     a=p.parse_args();root=a.prefix.resolve();os.umask(0o077)
@@ -465,6 +465,8 @@ def main():
         p.error('--mode 仅用于 tailscale install')
     if a.target and (a.service != 'mihomo' or a.action != 'update'):
         p.error('更新目标仅用于 mihomo update')
+    if a.action == 'fix' and a.service != 'mihomo':
+        p.error('fix 仅用于 mihomo')
     if a.service == 'mihomo' and a.action == 'update' and not a.target:
         print('用法：wb mihomo update <subscription|core|ui>');return 0
     TSBIN = tailscale_variants.binary(root)
@@ -480,10 +482,13 @@ def main():
         except PermissionError as error:
             raise RuntimeError('Tailscale 权限不足：' + str(error.filename or '未知路径') +
                                '；请运行 wb tailscale install 修复。') from error
-    if a.action in ('install','apply','update'):
+    if a.action in ('install','apply','update','fix'):
         if not ensure_yaml(root,a.service,a.action,*([a.target] if a.target else [])):return 0
     if a.action=='install':prepare(root)
     elif a.action=='apply':apply(root)
+    elif a.action=='fix':
+        from mihomo_fix import fix_dashboard
+        fix_dashboard(root,'macos')
     elif a.action=='update':
         if a.target=='subscription':refresh(root,True)
         else:

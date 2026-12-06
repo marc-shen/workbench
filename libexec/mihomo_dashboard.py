@@ -73,7 +73,7 @@ def patch_bundle(source):
             'from "../workbench-dns.js";\n' + source)
 
 
-def install(root, ui=None):
+def install(root, ui=None, *, backup=True):
     """Patch only the pinned settings component; preserve its original for rollback."""
     root = Path(root)
     ui = Path(ui) if ui is not None else root / 'apps/metacubexd/current'
@@ -121,12 +121,13 @@ def install(root, ui=None):
     bootstrap = (REPO / 'config/mihomo/dashboard-bootstrap.js').read_text()
     revision = hashlib.sha256((patched + entry_updated + update_patched + bootstrap).encode()).hexdigest()[:16]
     bootstrap = bootstrap.replace('__WORKBENCH_REVISION__', revision)
-    backup = root / 'data/metacubexd-dns-backup' / ui.resolve().name
-    backup.mkdir(parents=True, exist_ok=True)
-    for path in (bundle, entry, update_bundle, worker, ui / 'config.js'):
-        target = backup / path.name
-        if path.exists() and not target.exists():
-            target.write_bytes(path.read_bytes())
+    if backup:
+        backup_dir = root / 'data/metacubexd-dns-backup' / ui.resolve().name
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        for path in (bundle, entry, update_bundle, worker, ui / 'config.js'):
+            target = backup_dir / path.name
+            if path.exists() and not target.exists():
+                target.write_bytes(path.read_bytes())
     from deck_network import write
     write(ui / 'workbench-dns.js', module)
     write(bundle, patched)

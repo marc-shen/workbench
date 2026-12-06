@@ -101,6 +101,7 @@ workbench emacs restart
 workbench mihomo update subscription
 workbench mihomo update core  # 内核：仓库固定版本
 workbench mihomo update ui    # 网页界面：仓库固定版本
+workbench mihomo fix          # 自动恢复网页 DNS 兼容层和缓存
 workbench gcc install
 workbench texlive install
 ```

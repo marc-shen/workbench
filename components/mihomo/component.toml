@@ -17,6 +17,9 @@ description = "列出对象与本机状态"
 [actions.check]
 description = "检查配置和安装状态"
 
+[actions.fix]
+description = "自动修复网页 DNS 兼容层、配置快照和缓存"
+
 [actions.install]
 description = "补齐缺失项目，保留已有安装"
 

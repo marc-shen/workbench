@@ -36,7 +36,8 @@ def prepare_asset(root, target, system):
             if not (stage/'index.html').is_file():
                 raise RuntimeError('MetaCubeXD archive has no index.html; old UI retained')
             from mihomo_dashboard import install, publish_dns
-            install(root, ui=stage)  # Refuse unsupported bundles before switching the live UI.
+            # The archive and old installation already provide rollback for this staging directory.
+            install(root, ui=stage, backup=False)  # Refuse unsupported bundles before switching the live UI.
             import yaml
             config = root/'config/mihomo/config.yaml'
             if config.exists():

@@ -18,6 +18,7 @@
 | 更新代理订阅 | `workbench mihomo update subscription` |
 | 更新代理内核（仓库固定版本） | `workbench mihomo update core` |
 | 更新代理网页界面（仓库固定版本） | `workbench mihomo update ui` |
+| 修复代理网页 DNS 显示和缓存 | `workbench mihomo fix` |
 | 更新 Tailscale（Deck 本机） | `workbench tailscale update` |
 | 安装 GCC | `workbench gcc install` |
 | 安装 TeX Live | `workbench texlive install` |
