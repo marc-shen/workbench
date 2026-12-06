@@ -63,6 +63,7 @@ wb mihomo update ui            # 更新 MetaCubeXD，保留 DNS 显示兼容层�
 不带目标的 `wb mihomo update` 只显示用法，不执行更新。每日任务显式调用 `update subscription`。
 内核和界面按 `components/mihomo/component.toml` 固定版本与 SHA256 更新，不自动追踪上游 latest。
 界面在独立目录完成解包、兼容性检查后切换，不拉取订阅或重启内核；不兼容时保留旧界面。
+网页内的“更新控制面板”会提示执行 `wb mihomo update ui`，避免内核直接下载上游界面覆盖 DNS 兼容补丁。
 内核先用当前配置验证，更新系统内核可能需要管理员权限；失败时恢复旧版本。
 服务原本停止时仅准备内核，需另行运行 `wb mihomo apply` 安装系统副本并启用。
 已经配置订阅的设备继续保留网页上主动选择的 mode/TUN 状态。

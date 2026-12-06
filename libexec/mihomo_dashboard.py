@@ -9,6 +9,20 @@ from mihomo_dns import DISPLAYABLE_NAMESERVERS
 
 REPO = Path(__file__).resolve().parents[1]
 MARKER = '/* workbench-dns-v1 */'
+UPDATE_HANDLER = ('async function Ge(){ge.value||!y.value?.isUpdateAvailable||'
+                  'window.confirm(F(`upgradeUIConfirm`))&&'
+                  '(await v.upgradeUIAPI(),window.location.reload())}')
+MANAGED_UPDATE_HANDLER = ('async function Ge(){window.alert('
+    '`此界面由 Workbench 管理。请在终端运行 wb mihomo update ui，'
+    '以保留 DNS 显示兼容补丁。`)}')
+
+
+def patch_update_action(source):
+    if source.count(MANAGED_UPDATE_HANDLER) == 1:
+        return source
+    if source.count(UPDATE_HANDLER) != 1:
+        raise RuntimeError('Unsupported MetaCubeXD dashboard update action')
+    return source.replace(UPDATE_HANDLER, MANAGED_UPDATE_HANDLER)
 
 
 def publish_dns(root, config, ui=None):
@@ -78,6 +92,13 @@ def install(root, ui=None):
     if len(entries) != 1:
         raise RuntimeError('Cannot identify MetaCubeXD router entry')
     entry = entries[0]
+    update_bundles = [p for p in (ui / '_nuxt').glob('*.js')
+                      if UPDATE_HANDLER in p.read_text() or MANAGED_UPDATE_HANDLER in p.read_text()]
+    if len(update_bundles) != 1:
+        raise RuntimeError('Cannot identify MetaCubeXD dashboard update action')
+    update_bundle = update_bundles[0]
+    update_patched = patch_update_action(update_bundle.read_text())
+    update_digest = hashlib.sha256(update_patched.encode()).hexdigest()[:16]
     entry_updated, count = re.subn(
         re.escape(bundle.name) + r'|workbench-config-[a-f0-9]+\.js', versioned_bundle.name, entry.read_text())
     if count != 2:
@@ -93,12 +114,16 @@ def install(root, ui=None):
     worker_updated, count = re.subn(pattern, lambda m: m[1] + f'`{entry_digest}`', worker_updated)
     if count != 1:
         raise RuntimeError('Cannot update MetaCubeXD entry cache revision')
+    pattern = r'(url:`_nuxt/' + re.escape(update_bundle.name) + r'`,revision:)(?:null|`[^`]*`)'
+    worker_updated, count = re.subn(pattern, lambda m: m[1] + f'`{update_digest}`', worker_updated)
+    if count != 1:
+        raise RuntimeError('Cannot update MetaCubeXD update-action cache revision')
     bootstrap = (REPO / 'config/mihomo/dashboard-bootstrap.js').read_text()
-    revision = hashlib.sha256((patched + entry_updated + bootstrap).encode()).hexdigest()[:16]
+    revision = hashlib.sha256((patched + entry_updated + update_patched + bootstrap).encode()).hexdigest()[:16]
     bootstrap = bootstrap.replace('__WORKBENCH_REVISION__', revision)
     backup = root / 'data/metacubexd-dns-backup' / ui.resolve().name
     backup.mkdir(parents=True, exist_ok=True)
-    for path in (bundle, entry, worker, ui / 'config.js'):
+    for path in (bundle, entry, update_bundle, worker, ui / 'config.js'):
         target = backup / path.name
         if path.exists() and not target.exists():
             target.write_bytes(path.read_bytes())
@@ -107,5 +132,6 @@ def install(root, ui=None):
     write(bundle, patched)
     write(versioned_bundle, patched)
     write(entry, entry_updated)
+    write(update_bundle, update_patched)
     write(worker, worker_updated)
     write(ui / 'config.js', bootstrap)
