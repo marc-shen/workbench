@@ -102,6 +102,8 @@ leave the mode it supports unavailable, not signal on every file visit."
   :hook ((LaTeX-mode . writegood-mode) (org-mode . writegood-mode)
          (markdown-ts-mode . writegood-mode)))
 
+(require 'init-overleaf)
+
 (provide 'init-latex)
 
 ;;; init-latex.el ends here

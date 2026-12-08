@@ -57,6 +57,29 @@
 
 ;;; Tab bar.
 
+(require 'tab-bar)
+
+(defun init-ui-tab-scratch-buffer ()
+  "Return *scratch*, creating it in `initial-major-mode' if needed."
+  (or (get-buffer "*scratch*")
+      (with-current-buffer (get-buffer-create "*scratch*")
+        (funcall initial-major-mode)
+        (current-buffer))))
+
+(defun init-ui-project-dired-tab ()
+  "Open the current project's root in a new single-window Dired tab.
+Outside a project, use the current buffer's `default-directory'."
+  (interactive)
+  (require 'project)
+  (require 'dired)
+  (let* ((project (project-current nil))
+         (directory (if project (project-root project) default-directory))
+         (buffer (dired-noselect directory))
+         (tab-bar-new-tab-choice (buffer-name buffer)))
+    (tab-bar-new-tab)))
+
+(setq tab-bar-new-tab-choice #'init-ui-tab-scratch-buffer)
+
 (setq tab-bar-show t)
 
 (defun init-ui-enable-tab-bar (&optional frame)
@@ -343,7 +366,8 @@ turn it back on there, so the result sticks."
   (dolist (prefix '("C-c" "C-x" "M-g" "M-s"))
     (keymap-set which-key-mode-map (concat prefix " <f5>")
                 #'which-key-C-h-dispatch))
-  :custom (which-key-idle-delay 0.35)
+  ;; Keep prefix hints responsive while allowing fast key chords to finish.
+  :custom (which-key-idle-delay 0.15)
   (which-key-idle-secondary-delay 0.05)
   (which-key-side-window-location 'bottom)
   (which-key-show-remaining-keys t))

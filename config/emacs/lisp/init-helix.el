@@ -37,6 +37,8 @@
     comint-mode
     treemacs-mode
     pdf-view-mode
+    ediff-mode
+    ediff-meta-mode
     image-mode)
   "Major modes that keep their own single-key bindings instead of Helix.
 
@@ -52,6 +54,10 @@ the duration of filename editing; see `my-helix-wdired-enter'.")
 ;; Remove the former exemption explicitly so the WDired policy also takes
 ;; effect without restarting Emacs.
 (setq my-helix-exempt-modes (delq 'wdired-mode my-helix-exempt-modes))
+;; Ediff's control panel and registry do not derive from special-mode.
+;; Keep their native ?, n/p, a/b and q bindings even after a live reload.
+(dolist (mode '(ediff-mode ediff-meta-mode))
+  (add-to-list 'my-helix-exempt-modes mode))
 
 (defun my-helix-exempt-p ()
   "Return non-nil if the current buffer should not use Helix keys."
@@ -300,6 +306,8 @@ Helix insert map, while ESC switches to the full Helix normal state."
   ;; depth, so the mode is switched off again in the same command.
   (add-hook 'after-change-major-mode-hook
             #'my-helix-disable-in-exempt-buffers 90)
+  ;; `ediff-mode' uses run-hooks, bypassing after-change-major-mode-hook.
+  (add-hook 'ediff-mode-hook #'my-helix-disable-in-exempt-buffers 90)
 
   ;; `agent-shell-mode-hook' runs again after the ACP state is ready.  Keep the
   ;; transcript navigable with Helix without making users press `i' before

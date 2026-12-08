@@ -52,6 +52,7 @@
 
 (defconst my-vc-packages
   '((embr . "https://github.com/emacs-os/embr.el")
+    (overleaf . "https://github.com/marc-shen/overleaf.el")
     (markdown-ts-appear . "https://github.com/Thysrael/markdown-ts-appear")
     (tramp-rpc . "https://github.com/ArthurHeymans/emacs-tramp-rpc")
     (emacs-ask :url "https://github.com/xboss/emacs-ask" :lisp-dir "lisp"))
@@ -63,11 +64,14 @@ unless listed in `my-vc-package-revisions'.
 Values are repository URLs or `package-vc' specification plists.")
 
 (defconst my-vc-package-revisions
-  '((markdown-ts-appear . "0a760125ddf273e52941d43974beef42422656e8"))
+  '((markdown-ts-appear . "0a760125ddf273e52941d43974beef42422656e8")
+    (overleaf . "757a99c3db4574cd5c24debca6b5946e0769f31f"))
   "Compatible revisions for packages whose internal APIs the config uses.
 The Markdown renderer uses the MathJax overlay API from this revision.
 markdown-ts-appear 0.3.1 replaced it with latex-to-svg; upgrade this pin
-only together with the custom renderer in init-markdown.el.")
+only together with the custom renderer in init-markdown.el.
+Overleaf uses the tested synchronization fixes from marc-shen's fork;
+run its test/overleaf-tests.el suite before updating the pin.")
 
 (defvar pdf-info-epdfinfo-program)
 (defvar vterm-always-compile-module)

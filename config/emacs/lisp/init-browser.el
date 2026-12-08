@@ -1,4 +1,6 @@
-;;; init-browser.el --- In-Emacs web browsing -*- lexical-binding: t; -*-
+;;; init-browser.el --- External browsing and optional embr -*- lexical-binding: t; -*-
+
+(require 'browse-url)
 
 ;; embr drives a headless Chromium from a Python daemon and paints the frames
 ;; it streams back into an ordinary buffer, so browsing needs neither xwidgets
@@ -191,12 +193,10 @@ on machines that were never going to have Xvfb."
 ;; bindings are unavailable there.  `C-x' and `M-x' are kept, and `C-c' is the
 ;; prefix for embr's own commands.
 
-(when (package-installed-p 'embr)
-  ;; Send every `browse-url' target -- links in Org, Eww, help buffers,
-  ;; compilation output -- to embr, and make plain URLs in any buffer
-  ;; clickable so there is something to send.
-  (setq browse-url-browser-function #'embr-browse)
-  (global-goto-address-mode 1))
+;; Ordinary links use the operating system's default browser, including
+;; Overleaf project links.  The dedicated C-c b commands still launch embr.
+(setq browse-url-browser-function #'browse-url-default-browser)
+(global-goto-address-mode 1)
 
 (provide 'init-browser)
 

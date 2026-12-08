@@ -128,6 +128,20 @@ GUI Emacs 找不到 Python 时，可用 `M-x customize-variable RET emacs-ask-py
 这类挂在全局的键在里面找不到。要连全局一起看，按 `C-u C-h B`；要看全部
 （含所有前缀，不可搜索但最完整），用 `C-h b`。
 
+## 标签页
+
+| 快捷键 | 功能 |
+| --- | --- |
+| `C-x t n` / `C-x t 2` | 新建 tab，默认显示 `*scratch*` |
+| `C-x t N` | 复制当前 tab 的窗口布局，显示相同的 buffer |
+| `C-x t d` | 新建 tab，打开当前项目根目录的 Dired；无项目时打开当前目录 |
+| `C-x t o` / `C-x t O` | 下一个 / 上一个 tab |
+| `C-x t RET` | 按名称选择 tab |
+| `C-x t 0` | 关闭当前 tab，不 kill buffer |
+
+普通新 tab 使用已有的 `*scratch*`，保留其中内容。Overleaf 的 `C-c l f`
+仍会在独立 tab 中打开文档。
+
 ## 文件和缓冲区
 
 | 快捷键 | 功能 | 来源 |
@@ -225,8 +239,8 @@ GUI Emacs 找不到 Python 时，可用 `M-x customize-variable RET emacs-ask-py
 另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down>`，
 功能完全相同。
 
-语言服务器的命令用 `C-c s` 前缀，是为了不让 `C-c l` 这类单键被前缀键
-吃掉——前缀键会让同名的单键在该模式下按不出来。
+语言服务器的命令统一使用 `C-c s`（server）前缀。
+`C-c l` 是 Overleaf 的全局前缀，可从任意缓冲区选择项目。
 
 ## 补全菜单
 
@@ -601,6 +615,37 @@ Emacs 31.1 目前没有内置 `fortran-ts-mode`，因此 Fortran 有意保留上
 如果 Citar 未安装或尚未接管该键，AUCTeX 默认用 `C-c ]` 关闭当前
 LaTeX 环境。
 
+Overleaf 使用 [marc-shen/overleaf.el](https://github.com/marc-shen/overleaf.el)
+中已测试的固定提交。先执行 `M-x overleaf-login-via-browser`，在 Firefox
+完成登录；需要 Firefox 和 `geckodriver`。之后用 `C-c l f` 选择项目和文件。
+以下前缀中的 `l` 是小写字母，在任意缓冲区生效。`C-c l f` 会新建
+Emacs tab，以单窗口显示新的 LaTeX 缓冲区，保留原 tab 的窗口布局。
+点击顶部标签切回原工作区；其余命令在已连接的文档缓冲区使用：
+
+| 快捷键 | 功能 | 来源 |
+| --- | --- | --- |
+| `C-c l f` | 在独立 tab 中单窗口打开 Overleaf 文件 | overleaf.el |
+| `C-c l c` | 连接或重新连接 | overleaf.el |
+| `C-c l d` | 断开连接 | overleaf.el |
+| `C-c l b` | 在系统默认浏览器打开当前项目 | overleaf.el |
+| `C-c l t` | 切换修订跟踪 | overleaf.el |
+| `C-c l s` | 切换本地自动保存 | overleaf.el |
+| `C-c l g` / `C-c l l` | 跳转到协作者光标 / 列出光标位置 | overleaf.el |
+
+Ediff 控制面板及会话列表使用原生按键：`?` 查看帮助，`n` / `p` 切换差异，
+`q` 退出；两方比较时 `a` 将 A 的当前差异复制到 B，`b` 反向复制。
+这些窗口不启用 Helix；正文编辑窗口仍使用 Helix。首次下载到新缓冲区
+无需合并，已有本地内容与服务器不一致时才进入冲突处理。
+
+断网或休眠后会异步重连，间隔从 1 秒逐步增加至最长 60 秒。模式栏 `retry`
+表示等待重试；`C-c l c` 立即重连，`C-c l d` 停止重试。等待期间可继续编辑，
+连接和下载期间暂时只读。未保存为本地文件的文档若出现真实冲突，本地文字
+另存于 `*overleaf-local-backup*` 缓冲区，可手动保存。
+
+按用户要求，登录会话保存在 `~/.emacs.d/var/overleaf/session-cookies.el`，
+实际位于 `~/Software/data/emacs/var/overleaf/`，不进入 Git。
+目录权限为 `700`，文件权限为 `600`；删除该文件即可清除本机保留的凭证。
+
 ## Org mode
 
 | 快捷键 | 功能 | 来源 |
@@ -781,6 +826,7 @@ npm install -g @agentclientprotocol/codex-acp
 ## 浏览器（embr）
 
 embr 用无头 Chromium 渲染网页，把画面贴进普通缓冲区。
+Emacs 的普通网页链接默认使用系统浏览器；需要内置浏览器时使用下面的专用入口。
 
 | 快捷键 | 功能 | 来源 |
 | --- | --- | --- |
@@ -808,7 +854,7 @@ embr 默认把命令菜单放在 `C-c`、把输入网址放在 `C-l`。本配置
 在 embr 缓冲区内，其余按键基本都转发给网页，全局键位不再生效；`C-x`、
 `M-x` 保留给 Emacs。鼠标左键点击顶部的地址栏，会复制当前网址并直接进入
 `URL/Search:` 提示符。缓冲区外任意位置的网址也可以直接点击打开
-（`goto-address`），Org、帮助、编译输出里的链接同样会走 embr。
+（`goto-address`），Org、帮助、编译输出和 Overleaf 项目链接默认使用系统浏览器。
 
 配置使用开源的 Playwright Chromium 引擎。**每台机器都要各跑一次**
 `M-x my-browser-setup`：它用 uv 在 `~/.local/share/embr/.venv` 建立

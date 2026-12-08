@@ -81,7 +81,7 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 `C-c` 加单个字母是留给用户的保留区。以下字母目前未被本配置用作全局键；
 具体模式可能另有局部绑定，使用前以 `C-h k` 核对：
 
-- 小写：`C-c d`、`C-c f`、`C-c k`、`C-c l`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
+- 小写：`C-c d`、`C-c f`、`C-c k`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
 - 大写：`C-c B`、`C-c C`、`C-c D`、`C-c E`、`C-c F`、`C-c G`、`C-c H`、`C-c I`、`C-c J`、`C-c K`、`C-c L`、`C-c M`、`C-c N`、`C-c O`、`C-c P`、`C-c Q`、`C-c R`、`C-c S`、`C-c T`、`C-c U`、`C-c W`、`C-c X`、`C-c Y`
 
 ## 目录
@@ -916,19 +916,19 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 | --- | --- | --- |
 | `C-x t 0` | `tab-close` | 关闭标签页 |
 | `C-x t 1` | `tab-close-other` | 关闭其他所有标签页 |
-| `C-x t 2` | `tab-new` | 新建标签页 |
+| `C-x t 2` | `tab-new` | 新建标签页，默认显示 *scratch* |
 | `C-x t <backtab>` | `tab-previous` | 切到上一个标签页 |
 | `C-x t <tab>` | `tab-next` | 切到下一个标签页 |
 | `C-x t b` | `switch-to-buffer-other-tab` | 在新标签页中切换缓冲区 |
 | `C-x t C-f` | `find-file-other-tab` | 在新标签页中打开文件 |
 | `C-x t C-r` | `find-file-read-only-other-tab` | 在新标签页中以只读方式打开文件 |
-| `C-x t d` | `dired-other-tab` | 在新标签页中打开目录 |
+| `C-x t d` | `init-ui-project-dired-tab` | 新建单窗口标签页，打开当前项目根目录的 Dired；无项目时使用当前目录 |
 | `C-x t f` | `find-file-other-tab` | 在新标签页中打开文件 |
 | `C-x t G` | `tab-group` | 把标签页归入某个分组 |
 | `C-x t M` | `tab-move-to` | 把标签页移到指定位置 |
 | `C-x t m` | `tab-move` | 移动当前标签页的位置 |
-| `C-x t N` | `tab-new-to` | 在指定位置新建标签页 |
-| `C-x t n` | `tab-duplicate` | 复制当前标签页 |
+| `C-x t N` | `tab-duplicate` | 复制当前标签页的窗口布局，显示相同的 buffer |
+| `C-x t n` | `tab-new` | 新建标签页，默认显示 *scratch* |
 | `C-x t O` | `tab-previous` | 切到上一个标签页 |
 | `C-x t o` | `tab-next` | 切到下一个标签页 |
 | `C-x t p` | `project-other-tab-command` | 执行项目命令，结果显示在新标签页 |
@@ -1263,7 +1263,7 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 
 ## Eglot 语言服务器
 
-语言服务器启动后生效。前缀取 `C-c s`（server）而不是 lsp-mode 惯用的 `C-c l`：前缀键会让同名的单键在整个模式里按不出来，`C-c` 加单个字母的位置有限，不该被一个插件占掉。
+语言服务器启动后生效，统一使用 `C-c s`（server）前缀。`C-c l` 是 Overleaf 的全局前缀，可从任意缓冲区选择项目。
 
 | 快捷键 | 命令 | 说明 |
 | --- | --- | --- |
@@ -1853,6 +1853,18 @@ MathJax、图片、标记隐藏、表格像素对齐和额外的表格内联解�
 | `C-c ;` | `comment-or-uncomment-region` | 注释或取消注释选中区域 |
 | `C-c ?` | `TeX-documentation-texdoc` | 用 texdoc 查阅宏包文档 |
 | `C-c ]` | `citar-insert-citation` | 插入文献引用 |
+| `C-c l f` | `init-overleaf-find-file` | 全局入口；在新 tab 中单窗口打开 Overleaf 文件，保留原窗口布局 |
+| `C-c l c` | `overleaf-connect` | 连接或重连 Overleaf |
+| `C-c l d` | `overleaf-disconnect` | 断开 Overleaf |
+| `C-c l b` | `overleaf-browse-project` | 在系统默认浏览器打开项目 |
+| `C-c l t` | `overleaf-toggle-track-changes` | 切换修订跟踪 |
+| `C-c l s` | `overleaf-toggle-auto-save` | 切换本地自动保存 |
+| `C-c l g` | `overleaf-goto-cursor` | 跳转到协作者光标 |
+| `C-c l l` | `overleaf-list-users` | 列出协作者光标位置 |
+
+Ediff 控制面板与会话列表保留原生按键，不启用 Helix：`?` 帮助、`n` / `p`
+切换差异、`q` 退出。两方比较中的 `a` 将 A 的当前差异复制到 B，`b` 反向复制。
+正文编辑窗口继续使用 Helix；所有 `C-c l` 命令在普通和插入状态均可使用。
 | `C-c ^` | `TeX-home-buffer` | 回到上次发出 TeX 命令的缓冲区 |
 | `C-c _` | `TeX-master-file-ask` | 设置主文档 |
 | `C-c `` | `TeX-next-error` | 跳到编译输出中的下一条错误 |
