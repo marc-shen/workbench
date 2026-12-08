@@ -184,7 +184,16 @@ point or saves the file."
             (delq command mc/cmds-to-run-for-all))
       (add-to-list 'mc/cmds-to-run-once command))))
 
-;;; Helix in completion minibuffers.
+;;; Helix in text-entry minibuffers.
+
+(defvar my-helix-minibuffer-inhibit nil
+  "Dynamically bound while reading passwords or special confirmation prompts.
+Callers of other specialized readers can bind this to keep native input.")
+
+(defun my-helix-minibuffer-with-native-input (function &rest arguments)
+  "Call FUNCTION with ARGUMENTS without enabling minibuffer Helix."
+  (let ((my-helix-minibuffer-inhibit t))
+    (apply function arguments)))
 
 (defvar-local my-helix-minibuffer--active nil
   "Non-nil when this minibuffer was put into Helix insert state.")
@@ -196,12 +205,14 @@ point or saves the file."
   "Whether `cursor-type' was buffer-local before minibuffer Helix started.")
 
 (defun my-helix-minibuffer-setup ()
-  "Start a completion minibuffer in Helix insert state.
+  "Start a text-entry minibuffer in Helix insert state.
 
-Plain `read-string' and confirmation prompts have no completion table and keep
-their ordinary Emacs behavior.  Vertico's bindings fall through the sparse
+Plain `read-string' and completion readers both opt in.  Passwords and
+special confirmation readers keep native input.  Vertico bindings use the sparse
 Helix insert map, while ESC switches to the full Helix normal state."
-  (when (and minibuffer-completion-table
+  (when (and (bound-and-true-p helix-global-mode)
+             (not my-helix-minibuffer-inhibit)
+             (not (bound-and-true-p read-hide-char))
              (not my-helix-minibuffer--active))
     (setq-local my-helix-minibuffer--active t
                 my-helix-minibuffer--saved-cursor-type cursor-type
@@ -305,9 +316,13 @@ Helix insert map, while ESC switches to the full Helix normal state."
   ;; map, whose remapped self-insertion would otherwise make `q' undefined.
   (helix-define-key 'normal "q" #'wdired-exit 'wdired-mode)
 
-  ;; Upstream deliberately excludes minibuffers from `helix-mode'.  Completion
-  ;; minibuffers opt in separately and start in insert state, so file names and
-  ;; commands can be typed immediately; ESC exposes normal-state navigation.
+  ;; Upstream excludes minibuffers.  Opt text readers in separately, keeping
+  ;; passwords and constrained choices native even when they use completion.
+  ;; Dynamic binding also covers nested reads and unwinds on cancellation.
+  (dolist (reader '(read-passwd yes-or-no-p y-or-n-p read-char-choice
+                   read-char-from-minibuffer read-multiple-choice))
+    (unless (advice-member-p #'my-helix-minibuffer-with-native-input reader)
+      (advice-add reader :around #'my-helix-minibuffer-with-native-input)))
   (add-hook 'minibuffer-setup-hook #'my-helix-minibuffer-setup 90)
   (add-hook 'minibuffer-exit-hook #'my-helix-minibuffer-cleanup -90)
 

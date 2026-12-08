@@ -45,11 +45,12 @@ insert 状态下依次按 `jk`（间隔 0.2 秒内）等价于 ESC，图形界�
 终端都可用——终端下 ESC 无法与 Meta 前缀区分，`jk` 是唯一可靠的退出方式。
 `j` 后若 0.2 秒内没有按 `k`，被暂存的 `j` 会照常插入。
 
-`M-x`、`C-x C-f`、Consult 等带候选列表的 minibuffer 也使用 Helix，但默认
+`M-x`、`C-x C-f`、Consult 等补全输入，以及 `read-string` 等普通文本
+minibuffer 都使用 Helix，默认
 进入 **insert 状态**，可以直接输入；按 `ESC` 进入 normal，按 `i`/`a` 返回
 insert。minibuffer 中的 `j`、`k` 始终立即原样输入，`jk` 不作为退出键，以免
-干扰文件名和命令参数；这里请使用 `ESC` 切换到 normal。普通确认和自由文本
-提示不启用 Helix。
+干扰文件名和命令参数；这里请使用 `ESC` 切换到 normal。密码、yes/no、y/n
+和单字符／多选确认提示保留原生行为，不启用 Helix。
 
 它只是一层键位映射，不是 Evil 那样的完整模拟：**没有被 Helix 占用的键仍
 然走原来的 Emacs 绑定**。因此 normal 状态下 `C-x`、`M-x` 和整个 `C-c`
