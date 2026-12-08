@@ -81,7 +81,7 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 `C-c` 加单个字母是留给用户的保留区。以下字母目前未被本配置用作全局键；
 具体模式可能另有局部绑定，使用前以 `C-h k` 核对：
 
-- 小写：`C-c d`、`C-c f`、`C-c h`、`C-c k`、`C-c l`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
+- 小写：`C-c d`、`C-c f`、`C-c k`、`C-c l`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
 - 大写：`C-c B`、`C-c C`、`C-c D`、`C-c E`、`C-c F`、`C-c G`、`C-c H`、`C-c I`、`C-c J`、`C-c K`、`C-c L`、`C-c M`、`C-c N`、`C-c O`、`C-c P`、`C-c Q`、`C-c R`、`C-c S`、`C-c T`、`C-c U`、`C-c W`、`C-c X`、`C-c Y`
 
 ## 目录
@@ -505,6 +505,7 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 | --- | --- | --- |
 | `C-c A` | `org-agenda` | 打开 Org 议程视图 |
 | `C-c a` | `agent-shell` | 打开或复用当前项目的智能体会话 |
+| `C-c h` | `emacs-ask` | 用自然语言搜索命令（需本地 Ollama 和索引） |
 | `C-c c` | `compile` | 编译当前项目，默认运行 make |
 | `C-c C-c` | `recompile` | 用上次的命令重新编译 |
 | `C-c m` | `consult-mode-command` | 列出当前模式提供的命令 |

@@ -68,6 +68,11 @@ action = "install"
 args = []
 
 [[install]]
+component = "ollama"
+action = "install"
+args = []
+
+[[install]]
 component = "fzf-tab"
 action = "install"
 args = []
@@ -219,6 +224,11 @@ args = []
 
 [[check]]
 component = "ai-agent"
+action = "check"
+args = []
+
+[[check]]
+component = "ollama"
 action = "check"
 args = []
 

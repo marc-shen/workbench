@@ -1,0 +1,43 @@
+schema = 1
+name = "ollama"
+description = "Ollama 本地模型运行时与用户服务"
+category = "development"
+tags = ["ai", "runtime"]
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/ollama.py"]
+arguments = ""
+
+[actions.list]
+description = "查看安装位置和版本"
+[actions.check]
+description = "检查本地 CLI 安装"
+[actions.install]
+description = "安装官方发布包，保留已安装版本"
+[actions.update]
+description = "更新官方发布包（运行中的服务需另行重启）"
+[actions.apply]
+description = "写入用户服务定义，不启动服务"
+[actions.start]
+description = "启动用户服务并等待本地 API 就绪"
+[actions.stop]
+description = "停止 Workbench 用户服务"
+[actions.restart]
+description = "重启 Workbench 用户服务"
+[actions.status]
+description = "查看用户服务状态"
+[actions.logs]
+description = "查看最近服务日志"
+[actions.pull]
+description = "下载模型，默认 emacs-ask 嵌入模型"
+arguments = "[<model>]"
+targets = ["qwen3-embedding:0.6b", "qwen3:0.6b"]
+
+[install]
+kind = "ollama"
+provider = "upstream"
+[install.providers_by_platform]
+steamdeck = ["pixi"]
+fedora = ["pixi"]
+ubuntu = ["pixi"]
+debian = ["pixi"]

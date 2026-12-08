@@ -102,9 +102,26 @@ agent-shell 是 comint 的例外：新会话从 insert 开始，可直接输入�
 | `C-h B` | 搜索当前模式和次模式的键位（**不含全局键位**） | Embark（安装后） |
 | `C-u C-h B` | 同上，并且包含全局键位 | Embark（安装后） |
 | `C-c m` | 搜索并执行当前 major/minor mode 提供的命令 | Consult |
+| `C-c h` | 用中文或自然语言查找命令 | emacs-ask（安装并建立索引后） |
 
 不知道某个功能叫什么时，先用 `C-h a` 搜索关键词；知道命令名后，用
 `C-h w` 查快捷键。
+
+自然语言搜索使用 [emacs-ask](https://github.com/xboss/emacs-ask)。
+`M-x my-install-packages` 会从 Git 安装它（包含 Python 后端）；需要
+Python 3.10+ 和支持 `/api/embed` 的本地 Ollama。五个平台均可运行
+`wb ollama install`、`wb ollama start`、`wb ollama pull`，依次安装、启动服务
+并下载默认的 `qwen3-embedding:0.6b` 模型。
+GUI Emacs 找不到 Python 时，可用 `M-x customize-variable RET emacs-ask-python`
+设为 Python 的绝对路径。
+
+加载常用模式后运行 `M-x emacs-ask-index`，用 `M-x emacs-ask-index-log`
+查看进度，出现 `index ready` 后按 `C-c h`，例如输入“怎样打开文件”。
+选择结果后可查看帮助、复制命令名或确认执行。新增包或加载新模式后，再运行
+索引命令即可增量更新；`M-x emacs-ask-status` 查看状态。
+索引保存在 `~/.emacs.d/var/emacs-ask/`，启动 Emacs 不会自动构建索引。
+文档翻译为可选功能：另行下载 `qwen3:0.6b`，并将
+`emacs-ask-translation-model` 设置为该模型名。
 
 `C-h B` 默认**不列全局键位**，只列当前模式和次模式的，所以 `C-x t <tab>`
 这类挂在全局的键在里面找不到。要连全局一起看，按 `C-u C-h B`；要看全部

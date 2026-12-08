@@ -53,12 +53,14 @@
 (defconst my-vc-packages
   '((embr . "https://github.com/emacs-os/embr.el")
     (markdown-ts-appear . "https://github.com/Thysrael/markdown-ts-appear")
-    (tramp-rpc . "https://github.com/ArthurHeymans/emacs-tramp-rpc"))
+    (tramp-rpc . "https://github.com/ArthurHeymans/emacs-tramp-rpc")
+    (emacs-ask :url "https://github.com/xboss/emacs-ask" :lisp-dir "lisp"))
   "Packages installed from a Git checkout instead of a package archive.
 
 This keeps packages that are unavailable from the configured archives, or
 whose repository contents are needed at runtime, on their upstream heads
-unless listed in `my-vc-package-revisions'.")
+unless listed in `my-vc-package-revisions'.
+Values are repository URLs or `package-vc' specification plists.")
 
 (defconst my-vc-package-revisions
   '((markdown-ts-appear . "0a760125ddf273e52941d43974beef42422656e8"))
@@ -252,7 +254,8 @@ Return the absolute log file name."
                       ;; names do not always match their Emacs package names
                       ;; (for example emacs-tramp-rpc -> tramp-rpc).
                       (package-vc-install
-                       url (alist-get package my-vc-package-revisions)
+                       (if (stringp url) url (cons package url))
+                       (alist-get package my-vc-package-revisions)
                        nil package)
                       (cl-incf success-count))
                   (error

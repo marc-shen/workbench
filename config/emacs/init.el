@@ -33,6 +33,7 @@
     (require 'init-theme)
     (require 'init-keymap)
     (require 'init-completion)
+    (require 'init-ask)
     (require 'init-project)
     (require 'init-terminal)
     (require 'init-agent)

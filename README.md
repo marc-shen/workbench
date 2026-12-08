@@ -179,6 +179,41 @@ V2 安装后的数据兼容性遵循上游迁移规则。OpenCode 替换可执�
 Workbench 不覆盖已有个人更新设置。首次使用分别运行 `claude`、`opencode`、`codex` 完成登录，
 账号、API Key、模型与会话数据不进入仓库。
 
+## Ollama 本地模型
+
+macOS、Steam Deck、Fedora、Ubuntu、Debian 的完整工作站方案包含 Ollama CLI；
+单独安装、启动和下载 emacs-ask 的默认嵌入模型：
+
+```sh
+wb ollama install
+wb ollama start
+wb ollama pull                     # qwen3-embedding:0.6b
+wb ollama pull qwen3:0.6b          # 可选：文档翻译模型
+wb ollama status
+wb ollama logs
+wb ollama stop
+wb ollama update
+wb ollama restart                 # 更新后让服务使用新版本
+```
+
+从 [Ollama 官方发布页](https://github.com/ollama/ollama/releases/latest) 选择最新正式版，
+macOS 使用通用 CLI 发布包（需要 macOS 14+），Linux 支持 x86_64 / ARM64。
+校验 GitHub SHA256 后解包到 `Software/apps/ollama`，检查 CLI 成功才切换入口；
+旧版本保留。Linux 用用户目录中的 Pixi/zstd 解压，不修改 SteamOS 只读系统。
+基础 Linux 发布包支持 CPU 和上游随包提供的 GPU 后端；不额外安装 ROCm、JetPack 或显卡驱动，
+Steam Deck 可先使用 CPU，GPU 可用性取决于上游支持及本机驱动。
+
+`install` 保留 Workbench 已安装版本，`update` 显式升级；不会启动服务或下载模型。
+`check` 只检查本地 CLI，`list` 不联网。`apply` 写入服务定义，不启动或重启进程。
+`start` 使用 macOS LaunchAgent / Linux 用户级 systemd，启用后随用户登录启动；
+Linux 需要可用的 systemd 用户会话。`stop` 停止当前服务，不取消下次登录启动。
+已有其他 Ollama 服务占用端口时不接管；可直接下载模型，或先停止原服务。
+
+Workbench 入口固定使用 `127.0.0.1:11434`，关闭 Ollama 云功能，托管模型放在
+`Software/data/ollama/models`。已有外部服务的模型位置仍由该服务决定；不迁移 `~/.ollama`。
+模型下载需联网，按需显式运行 `pull`，默认不会随整机安装下载。
+模型准备后，在 Emacs 加载常用模式，再运行 `M-x emacs-ask-index`，完成后用 `C-c h` 搜索。
+
 ## 统一操作
 
 使用 `wb self-update` 更新当前 `wb` 实际使用的 Workbench Git 仓库，
