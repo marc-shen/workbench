@@ -104,6 +104,8 @@ Local cancel commands such as Corfu's and Vertico's keep their bindings."
 (keymap-set tab-prefix-map "n" #'tab-new)
 (keymap-set tab-prefix-map "N" #'tab-duplicate)
 (keymap-set tab-prefix-map "d" #'init-ui-project-dired-tab)
+(keymap-set tab-prefix-map "k" #'init-ui-close-tab-select)
+(keymap-set tab-prefix-map "K" #'tab-close-other)
 
 
 (provide 'init-keymap)

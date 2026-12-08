@@ -78,6 +78,24 @@ Outside a project, use the current buffer's `default-directory'."
          (tab-bar-new-tab-choice (buffer-name buffer)))
     (tab-bar-new-tab)))
 
+(defun init-ui-close-tab-select ()
+  "Choose a tab to close, distinguishing tabs with the same name."
+  (interactive)
+  (let* ((index 0)
+         (choices
+          (mapcar (lambda (tab)
+                    (cons (format "%d: %s%s" (cl-incf index)
+                                  (alist-get 'name tab)
+                                  (if (eq (car tab) 'current-tab)
+                                      " (current)" ""))
+                          index))
+                  (funcall tab-bar-tabs-function)))
+         (choice (completing-read "Close tab: " choices nil t))
+         (tab-number (cdr (assoc choice choices))))
+    (unless tab-number
+      (user-error "No tab selected"))
+    (tab-bar-close-tab tab-number)))
+
 (setq tab-bar-new-tab-choice #'init-ui-tab-scratch-buffer)
 
 (setq tab-bar-show t)

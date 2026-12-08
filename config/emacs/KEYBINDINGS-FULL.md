@@ -925,6 +925,8 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 | `C-x t d` | `init-ui-project-dired-tab` | 新建单窗口标签页，打开当前项目根目录的 Dired；无项目时使用当前目录 |
 | `C-x t f` | `find-file-other-tab` | 在新标签页中打开文件 |
 | `C-x t G` | `tab-group` | 把标签页归入某个分组 |
+| `C-x t k` | `init-ui-close-tab-select` | 从列表选择并关闭一个标签页，序号区分同名标签页；不 kill buffer |
+| `C-x t K` | `tab-close-other` | 关闭其他所有标签页，只保留当前标签页；不 kill buffer |
 | `C-x t M` | `tab-move-to` | 把标签页移到指定位置 |
 | `C-x t m` | `tab-move` | 移动当前标签页的位置 |
 | `C-x t N` | `tab-duplicate` | 复制当前标签页的窗口布局，显示相同的 buffer |

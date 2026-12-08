@@ -138,6 +138,10 @@ GUI Emacs 找不到 Python 时，可用 `M-x customize-variable RET emacs-ask-py
 | `C-x t o` / `C-x t O` | 下一个 / 上一个 tab |
 | `C-x t RET` | 按名称选择 tab |
 | `C-x t 0` | 关闭当前 tab，不 kill buffer |
+| `C-x t k` | 从列表选择并关闭一个 tab；序号区分同名 tab |
+| `C-x t K` | 关闭其他所有 tab，只保留当前 tab |
+
+关闭 tab 不会 kill 其中的 buffer；`C-x t u` 可恢复最近关闭的 tab。
 
 普通新 tab 使用已有的 `*scratch*`，保留其中内容。Overleaf 的 `C-c l f`
 仍会在独立 tab 中打开文档。
