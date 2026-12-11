@@ -90,9 +90,16 @@ def service_action(action, root, platform):
 
 
 def emacs_action(action, args, repo, root, platform):
+    rebuild = '--rebuild' in args
+    if rebuild:
+        if args.count('--rebuild') != 1:
+            raise RuntimeError('--rebuild 只能指定一次')
+        args = [arg for arg in args if arg != '--rebuild']
     target = args[0] if args else ('service' if action in ('apply', 'start', 'stop', 'restart', 'status', 'logs') else 'runtime')
     if len(args) > 1 or target not in ('runtime', 'packages', 'service'):
         raise RuntimeError('Emacs targets: runtime packages service')
+    if rebuild and (action != 'update' or target != 'runtime' or platform == 'macos'):
+        raise RuntimeError('--rebuild 仅用于 Linux 的 wb emacs update runtime')
     if action == 'list':
         print('runtime: native Emacs\npackages: Lisp packages and native helpers\nservice: launchd/systemd user daemon'); return 0
     if action in ('start', 'stop', 'restart', 'status', 'logs'):
@@ -136,6 +143,10 @@ def emacs_action(action, args, repo, root, platform):
     if platform == 'macos':
         from .brew import ensure_cask
         return ensure_cask('emacs-app', action, available=native_installed())
-    code = backend('build-emacs.py', '--deps', 'pixi' if platform == 'steamdeck' else 'system')
-    if not code and platform == 'steamdeck': code = backend('build-modules.py')
+    code = backend('build-emacs.py', '--deps', 'pixi' if platform == 'steamdeck' else 'system',
+                   *(['--rebuild'] if rebuild else []))
+    # Modules is a Deck runtime prerequisite, independent of Emacs releases.
+    # Installing the missing dependency must not rebuild it on every update.
+    if not code and platform == 'steamdeck' and not (root / 'apps/modules/current/init').is_dir():
+        code = backend('build-modules.py')
     return code

@@ -238,7 +238,7 @@ workbench --platform fedora system install --plan --json
 workbench profile apply            # 部署本地配置
 workbench profile update           # Git 快进拉取后部署
 workbench system check
-workbench system update            # 更新整机方案；Linux 可能重新编译 Emacs
+workbench system update            # 更新整机方案；Emacs 无变化时跳过编译
 ```
 
 Steam Deck 通过 SSH 执行整机安装或更新时，Tailscale 升级及网络管理员配置会标记为
@@ -248,6 +248,8 @@ Steam Deck 通过 SSH 执行整机安装或更新时，Tailscale 升级及网络
 显式运行 `wb tailscale update` 等单项命令时仍执行 SSH 保护检查。
 整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
 Tailscale 的“其他设备发布了子网路由，但本机未接受”提示仅作为警告展示，不会阻止更新；workbench 不会为消除提示自动开启 `accept-routes`。登录、服务及其他健康问题仍会报告为待处理。
+
+Linux 的 `wb emacs update runtime` 默认先查询 GNU 最新稳定版，再核对已安装版本、平台、依赖方式、构建选项和启动结果；一致时跳过编译，兼容已有安装记录。新版本、构建配置变化或安装损坏会触发重建。若需强制重新编译（例如更换系统编译工具链后），使用 `wb emacs update runtime --rebuild`。不会因为依赖仓库有新包而自动重编译；Deck 已安装的 Modules 依赖也不会随 Emacs 重复构建。`packages` 更新仍独立执行，运行中的 Emacs 服务不会自动重启。
 
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、
 `scientific`（Linux 科研环境，增加 GCC 和 TeX Live）。默认依据主机选择。

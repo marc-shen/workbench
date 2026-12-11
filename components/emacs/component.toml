@@ -24,6 +24,9 @@ description = "补齐缺失项目，保留已有安装"
 [actions.update]
 description = "显式更新已选择的项目"
 
+[actions.update.options]
+--rebuild = "Linux runtime：即使版本和构建配置相同也强制重新编译"
+
 [actions.apply]
 description = "部署配置或服务定义，不重启运行中的进程"
 
