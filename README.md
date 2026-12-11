@@ -40,6 +40,7 @@ wb crossdesk list     # 查看本机版本与安装位置，不联网
 ```
 
 WezTerm 由独立组件安装，BetterDisplay、Maccy 和 Ice 由 [macOS Brewfile](platforms/macos/Brewfile) 安装，并纳入平台检查。
+Linux WezTerm 更新在 GitHub API 不可用时，自动从官方最新稳定版 Release 网页读取安装包及 SHA256 链接；仍校验下载内容，不使用过期缓存冒充最新版本。下载遇到 HTTP 403/404 会立即报出状态并交给上层处理，网络中断和临时服务器错误仍可重试、续传。
 字体也在平台阶段自动安装：`font-meslo-for-powerlevel10k` 提供 Emacs/WezTerm 使用的 `MesloLGS NF`
 （常规、粗体、斜体、粗斜体），`font-sarasa-gothic` 提供 Emacs 首选中文字体 `Sarasa Mono SC`。
 这些字体在编辑器和终端启动前安装，并随 `workbench platform check` 检查。

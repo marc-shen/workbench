@@ -20,7 +20,8 @@ class InstallerCurlTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.requests = []
-        self.fail = True
+        self.fail_transfer = True
+        self.statuses = []
         test = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -28,6 +29,12 @@ class InstallerCurlTests(unittest.TestCase):
             def do_GET(self):
                 requested = self.headers.get('Range')
                 test.requests.append(requested)
+                if test.statuses:
+                    status = test.statuses.pop(0)
+                    self.send_response(status)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
                 start = int(requested.split('=')[1].split('-')[0]) if requested else 0
                 body = PAYLOAD[start:]
                 self.send_response(206 if requested else 200)
@@ -35,7 +42,7 @@ class InstallerCurlTests(unittest.TestCase):
                 if requested:
                     self.send_header('Content-Range', f'bytes {start}-{len(PAYLOAD)-1}/{len(PAYLOAD)}')
                 self.end_headers()
-                self.wfile.write(body[:1024] if test.fail else body)
+                self.wfile.write(body[:1024] if test.fail_transfer else body)
                 self.wfile.flush()
                 self.close_connection = True
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -45,13 +52,41 @@ class InstallerCurlTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.url = f'http://127.0.0.1:{self.server.server_port}/asset.gz'
 
-    def call(self, *args):
+    def call(self, *args, attempts=1):
         code = ('import sys; from pathlib import Path; from installer_curl import transfer; '
-                'sys.exit(transfer(sys.argv[1],Path(sys.argv[2]),sys.argv[3:],attempts=1,pause=0))')
+                f'sys.exit(transfer(sys.argv[1],Path(sys.argv[2]),sys.argv[3:],attempts={attempts},pause=0))')
         return subprocess.run([sys.executable, '-B', '-c', code, shutil.which('curl'),
                                str(self.root / 'cache'), '-fsSL', *args, self.url],
                               env=dict(os.environ, PYTHONPATH=str(REPO / 'libexec'), NO_PROXY='127.0.0.1'),
                               capture_output=True, timeout=15)
+
+    def test_forbidden_is_not_retried_and_does_not_replace_metadata(self):
+        self.statuses = [403] * 4
+        output = self.root / 'release.json'
+        output.write_bytes(b'previous metadata')
+        result = self.call('-o', str(output), attempts=4)
+        self.assertEqual(result.returncode, 22)
+        self.assertEqual(len(self.requests), 1)
+        self.assertIn(b'HTTP 403', result.stderr)
+        self.assertEqual(output.read_bytes(), b'previous metadata')
+
+    def test_server_error_is_retried(self):
+        self.statuses = [503]
+        self.fail_transfer = False
+        result = self.call(attempts=4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, PAYLOAD)
+        self.assertEqual(len(self.requests), 2)
+
+    def test_unsatisfiable_range_restarts_download(self):
+        output = self.root / 'asset.gz'
+        self.call('-o', str(output))
+        self.statuses = [416]
+        self.fail_transfer = False
+        result = self.call('-o', str(output), attempts=4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requests, [None, 'bytes=1024-', None])
+        self.assertEqual(output.read_bytes(), PAYLOAD)
 
     def test_partial_file_survives_failure_and_next_invocation_resumes_exact_bytes(self):
         output = self.root / 'asset.gz'
@@ -61,7 +96,7 @@ class InstallerCurlTests(unittest.TestCase):
         self.assertEqual(output.read_bytes(), b'previous complete installation')
         part = next((self.root / 'cache').glob('*.part'))
         self.assertEqual(part.stat().st_size, 1024)
-        self.fail = False
+        self.fail_transfer = False
         second = self.call('-o', str(output))
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.requests, [None, 'bytes=1024-'])
@@ -72,7 +107,7 @@ class InstallerCurlTests(unittest.TestCase):
         first = self.call()
         self.assertEqual(first.returncode, 18, first.stderr)
         self.assertEqual(first.stdout, b'')
-        self.fail = False
+        self.fail_transfer = False
         second = self.call()
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(second.stdout, PAYLOAD)
@@ -92,7 +127,7 @@ class InstallerCurlTests(unittest.TestCase):
         self.assertEqual(output.read_bytes(), b'previous verified archive')
         offset = partial.stat().st_size
         self.assertGreater(offset, 0)
-        self.fail = False
+        self.fail_transfer = False
         second = subprocess.run(command, env=env, capture_output=True, timeout=20)
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(self.requests[-1], f'bytes={offset}-')

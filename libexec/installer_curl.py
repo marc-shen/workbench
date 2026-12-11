@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import fcntl
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -35,7 +36,7 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
     urls = [a for a in args if a.startswith(('https://', 'http://'))]
     unsupported = ('--next', '--data', '--data-binary', '--data-raw', '-d', '-F', '--form',
                    '-T', '--upload-file', '-X', '--request', '-O', '--remote-name', '--output-dir',
-                   '-C', '--continue-at', '-r', '--range')
+                   '-C', '--continue-at', '-r', '--range', '-D', '--dump-header')
     if len(urls) != 1 or any(a.split('=', 1)[0] in unsupported for a in args):
         return sp.call([curl, *args])
     remaining, output = output_argument(args)
@@ -61,7 +62,9 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
                 fcntl.flock(handle, fcntl.LOCK_EX)
             for attempt in range(attempts):
                 offset = stage.stat().st_size if resumable and stage.exists() else 0
-                command = [curl, *defaults, *remaining, '--retry', '0']
+                headers = Path(temp) / 'headers'
+                headers.unlink(missing_ok=True)
+                command = [curl, *defaults, *remaining, '--retry', '0', '--dump-header', str(headers)]
                 if to_file:
                     command += ['--output', str(stage)]
                     if offset:
@@ -95,6 +98,12 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
                             except sp.TimeoutExpired:
                                 process.kill()
                                 process.wait()
+                    statuses = re.findall(r'^HTTP/\S+ (\d{3})', headers.read_text(errors='replace'), re.M) if headers.exists() else []
+                    status = int(statuses[-1]) if statuses else None
+                    # curl may treat a range beyond EOF as success; the partial
+                    # file still needs a fresh GET before it can be published.
+                    if code == 0 and offset and status == 416:
+                        code = 22
                     if code == 0:
                         if to_file:
                             destination = Path(output)
@@ -115,10 +124,14 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
                         shutil.copyfileobj(stdout, sys.stdout.buffer)
                         sys.stdout.buffer.flush()
                         return 0
+                if code == 22:
+                    print(f'[DOWNLOAD] HTTP {status or "error"}', file=sys.stderr, flush=True)
+                    if status not in (408, 429) and not (status and 500 <= status < 600) and not (offset and status == 416):
+                        return code
                 if code not in RETRYABLE or attempt + 1 == attempts:
                     return code
                 # HTTP 416 / servers without Range support need a fresh GET.
-                if offset and code in (22, 33):
+                if offset and (code == 33 or code == 22 and status == 416):
                     stage.unlink(missing_ok=True)
                 print(f'[DOWNLOAD] curl exit {code}; retrying', file=sys.stderr, flush=True)
                 time.sleep(pause * (attempt + 1))

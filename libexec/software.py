@@ -14,7 +14,7 @@ def fetch(url,dest):
  dest.parent.mkdir(parents=True,exist_ok=True)
  root=Path(os.environ.get('SOFTWARE_HOME',str(Path.home()/'Software')))
  env=download_environment(root)
- timeout='45' if 'api.github.com/' in url or dest.suffix=='.json' else '300'
+ timeout='45' if 'api.github.com/' in url or dest.suffix in ('.json', '.html') else '300'
  options=[sys.executable,'-B',REPO/'libexec/installer_curl.py',
           '--curl',shutil.which('curl') or 'curl','--cache',root/'cache/downloads',
           '--partial-path',dest.with_name(dest.name+'.download'),'--',

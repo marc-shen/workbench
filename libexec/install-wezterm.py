@@ -3,6 +3,7 @@
 import argparse, hashlib, json, os, platform, shlex, subprocess
 from pathlib import Path
 from software import atomic_link, fetch, receipt, run
+from wezterm_release import latest, select_assets
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--prefix', type=Path, default=Path(os.environ.get('SOFTWARE_HOME', str(Path.home()/'Software'))))
@@ -13,11 +14,8 @@ if (platform.system(), platform.machine()) != ('Linux', 'x86_64'):
 root = a.prefix.expanduser().resolve()
 downloads = root/'downloads/wezterm'
 metadata = a.release_json or downloads/'release.json'
-if not a.release_json:
-    fetch('https://api.github.com/repos/wezterm/wezterm/releases/latest', metadata)
-release = json.loads(metadata.read_text())
-asset = next(x for x in release['assets'] if x['name'].endswith('.AppImage'))
-checksum = next(x for x in release['assets'] if x['name'] == asset['name']+'.sha256')
+release = json.loads(metadata.read_text()) if a.release_json else latest(metadata)
+asset, checksum = select_assets(release)
 archive, sums = downloads/asset['name'], downloads/checksum['name']
 if not a.release_json or not sums.exists():
     fetch(checksum['browser_download_url'], sums)
