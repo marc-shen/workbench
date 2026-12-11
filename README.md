@@ -247,6 +247,7 @@ Steam Deck 通过 SSH 执行整机安装或更新时，Tailscale 升级及网络
 在 Deck 本机终端执行包含管理员操作的任务时，workbench 会在第一个步骤之前验证 sudo 授权，并在整轮任务期间续期；密码由 sudo 在终端读取，workbench 不读取或保存密码。已有有效授权时可能不会再次提示密码。非交互执行无法取得授权时立即停止，不等待隐藏的密码输入。
 显式运行 `wb tailscale update` 等单项命令时仍执行 SSH 保护检查。
 整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
+Tailscale 的“其他设备发布了子网路由，但本机未接受”提示仅作为警告展示，不会阻止更新；workbench 不会为消除提示自动开启 `accept-routes`。登录、服务及其他健康问题仍会报告为待处理。
 
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、
 `scientific`（Linux 科研环境，增加 GCC 和 TeX Live）。默认依据主机选择。

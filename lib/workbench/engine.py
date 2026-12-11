@@ -146,7 +146,7 @@ def execute(steps, repo, root, platform):
                     code = stream_command(step['command'], env=env, log=stream,
                                           label=step['component'] + ' ' + step['action'])
                     duration = time.monotonic() - started
-                    progress.update(returncode=code, status='ok' if code == 0 else 'failed',
+                    progress.update(returncode=code, status='ok' if code == 0 else 'pending' if code == 2 else 'failed',
                                     elapsed_seconds=round(duration, 2))
                     save()
                     console.status('OK' if code == 0 else 'PENDING' if code == 2 else 'FAIL',

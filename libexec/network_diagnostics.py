@@ -20,7 +20,13 @@ def tailscale_issues():
         data = json.loads(result.stdout)
         if data.get('BackendState') != 'Running':
             issues.append('Tailscale is not logged in/running')
-        issues += ['Tailscale: ' + msg for msg in data.get('Health') or []]
+        for msg in data.get('Health') or []:
+            if msg == 'Some peers are advertising routes but --accept-routes is false':
+                # Declining optional subnet routes is a valid preference, as
+                # on the macOS backend. Keep the notice without blocking updates.
+                print('WARNING: Tailscale: ' + msg)
+            else:
+                issues.append('Tailscale: ' + msg)
     except (OSError, ValueError, sp.TimeoutExpired):
         issues.append('Cannot read Tailscale health')
     return issues

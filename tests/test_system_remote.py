@@ -93,6 +93,14 @@ class RemoteSystemTests(unittest.TestCase):
         code, record, _ = self.execute([self.deferred(), self.step('unrelated', 'check', 2), self.step('last', 'update')])
         self.assertEqual(code, 2)
         self.assertEqual(len(record['steps']), 2)
+        self.assertEqual(record['steps'][-1]['status'], 'pending')
+
+    def test_pending_step_is_not_recorded_as_a_failure(self):
+        code, record, _ = self.execute([self.step('setup', 'update'), self.step('network', 'check', 2),
+                                        self.step('last', 'update')])
+        self.assertEqual(code, 2)
+        self.assertEqual(record['status'], 'pending')
+        self.assertEqual([s['status'] for s in record['steps']], ['ok', 'pending'])
 
 
 if __name__ == '__main__':
