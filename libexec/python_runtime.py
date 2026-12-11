@@ -44,6 +44,9 @@ def ensure(root, offline=False, update=False):
     if not uv.is_file(): manager(root, 'uv')
     environment = dict(os.environ, UV_PYTHON_INSTALL_DIR=str(root / 'data/uv/python'),
                        UV_CACHE_DIR=str(root / 'cache/uv'))
+    # uv treats this inherited preference as conflicting with --managed-python,
+    # even when it is already set to only-managed. Provisioning owns this choice.
+    environment.pop('UV_PYTHON_PREFERENCE', None)
     sp.run([uv, 'python', 'install', '3.12', '--no-bin', *(['--upgrade'] if update else [])], env=environment, check=True)
     binary = Path(sp.check_output([uv, 'python', 'find', '--managed-python', '--no-project', '--no-python-downloads', '3.12'],
                                  env=environment, text=True).strip())

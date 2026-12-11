@@ -7,6 +7,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'lib'))
@@ -58,12 +59,14 @@ class ComponentTests(unittest.TestCase):
             (root / 'bin').mkdir(parents=True)
             uv = root / 'bin/uv'
             # Fake only the downloader; use a real interpreter for version verification.
-            uv.write_text('#!' + sys.executable + '\nimport sys,json,pathlib\n'
+            uv.write_text('#!' + sys.executable + '\nimport sys,json,pathlib,os\n'
                           'root=pathlib.Path(__file__).resolve().parents[1]\n'
                           'with (root/"calls").open("a") as f:f.write(json.dumps(sys.argv[1:])+"\\n")\n'
+                          'if "--managed-python" in sys.argv and "UV_PYTHON_PREFERENCE" in os.environ:sys.exit(2)\n'
                           'if sys.argv[1:3]==["python","find"]:print(' + repr(sys.executable) + ')\n')
             uv.chmod(0o755)
-            binary = ensure(root)
+            with patch.dict(os.environ, UV_PYTHON_PREFERENCE='only-managed'):
+                binary = ensure(root)
             before = (root / 'calls').read_text()
             self.assertEqual(ensure(root), binary)
             self.assertEqual((root / 'calls').read_text(), before)
@@ -77,3 +80,9 @@ class ComponentTests(unittest.TestCase):
             record = json.loads((root / 'apps/python/current/receipt.json').read_text())
             self.assertTrue(record['version'].startswith('3.12.'))
             self.assertEqual(record['backend'], 'uv')
+            for preference in ('only-managed', 'only-system'):
+                with self.subTest(preference=preference), patch.dict(os.environ, UV_PYTHON_PREFERENCE=preference):
+                    self.assertEqual(ensure(root, update=True), binary)
+                    self.assertEqual(os.environ['UV_PYTHON_PREFERENCE'], preference)
+            calls = [json.loads(line) for line in (root / 'calls').read_text().splitlines()]
+            self.assertEqual(sum('--upgrade' in call for call in calls), 2)
