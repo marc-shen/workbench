@@ -1,4 +1,6 @@
 """Exercise installer boundaries with executable fixtures, without touching real CLIs."""
+import io
+import json
 import os
 from pathlib import Path
 import subprocess as sp
@@ -57,6 +59,32 @@ class AiCliTests(unittest.TestCase):
         for name in ('claude-code', 'opencode', 'codex'):
             self.assertEqual(ai.inspect(self.root, name, ai.configuration(name), probe=True), 1)
         self.assertFalse(self.root.exists())
+
+    def test_download_proxy_uses_running_mihomo_and_respects_direct_and_explicit_proxy(self):
+        config = self.root / 'config/mihomo/config.yaml'
+        config.parent.mkdir(parents=True)
+        config.write_text('')
+        with patch.dict(os.environ, {}, clear=True), patch.object(ai.urllib.request, 'build_opener') as build:
+            for mode in ('rule', 'global', 'direct'):
+                build.return_value.open.return_value = io.BytesIO(json.dumps({'mode': mode, 'mixed-port': 2080}).encode())
+                result = ai.download_environment(self.root)
+                self.assertEqual(result.get('https_proxy'), None if mode == 'direct' else 'http://127.0.0.1:2080')
+            with patch.dict(os.environ, HTTPS_PROXY='http://explicit:1234'):
+                build.reset_mock()
+                self.assertEqual(ai.download_environment(self.root)['HTTPS_PROXY'], 'http://explicit:1234')
+                build.assert_not_called()
+            build.return_value.open.side_effect = OSError('service stopped')
+            self.assertNotIn('https_proxy', ai.download_environment(self.root))
+
+    def test_official_installer_gets_scoped_curl_adapter_and_original_arguments(self):
+        real_curl = self.home / 'real-curl'
+        real_curl.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        real_curl.chmod(0o755)
+        spec = ai.configuration('codex')
+        with self.fake_installer('curl --version > adapter-args\n'), \
+                patch.object(ai.shutil, 'which', return_value=str(real_curl)):
+            ai.run_installer(self.root, 'codex', spec, self.home / 'installer.sh')
+        self.assertEqual((self.home / 'adapter-args').read_text(), '--version\n')
 
     def test_existing_native_install_is_adopted_and_repeat_install_never_downloads(self):
         for name in ('claude-code', 'opencode', 'codex'):

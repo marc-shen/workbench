@@ -12,6 +12,7 @@ import shutil
 import subprocess as sp
 import sys
 import tempfile
+import urllib.request
 
 from software import atomic_link, receipt, run
 
@@ -42,6 +43,28 @@ def environment():
     env.setdefault('SHELL', '/bin/bash')
     if env.get('PROFILE_DOWNLOAD_PROXY'):
         env['https_proxy'] = env['PROFILE_DOWNLOAD_PROXY']
+        env['http_proxy'] = env['PROFILE_DOWNLOAD_PROXY']
+    return env
+
+
+def download_environment(root):
+    env = environment()
+    if any(env.get(key) for key in ('https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')):
+        return env
+    # Send domain names to the local proxy instead of inheriting poisoned system
+    # DNS from a TUN-excluded LAN resolver. Respect explicit proxy/direct intent.
+    if not (root / 'config/mihomo/config.yaml').is_file():
+        return env
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open('http://127.0.0.1:9090/configs', timeout=1) as response:
+            config = json.load(response)
+        port = config.get('mixed-port')
+        if config.get('mode') in ('rule', 'global') and type(port) is int and 0 < port < 65536:
+            proxy = f'http://127.0.0.1:{port}'
+            env.update(https_proxy=proxy, http_proxy=proxy)
+    except (OSError, ValueError):
+        pass
     return env
 
 
@@ -109,9 +132,10 @@ def download_installer(root, name, spec):
         script = directory / filename
         partial = script.with_name(filename + '.download')
         try:
-            run(['curl', '-fL', '--retry', '3', '--connect-timeout', '20', '--max-time', '180',
+            run(['curl', '-fL', '--retry', '3', '--retry-all-errors', '--retry-max-time', '180',
+                 '--connect-timeout', '15', '--max-time', '60', '--speed-limit', '1024', '--speed-time', '20',
                  '--proto', '=https', '--proto-redir', '=https', '--output', partial, url],
-                env=environment())
+                env=download_environment(root))
             # Do not execute an HTML error page returned with HTTP 200.
             payload = partial.read_bytes()
             if not payload.startswith(b'#!'):
@@ -129,7 +153,7 @@ def download_installer(root, name, spec):
 
 
 def run_installer(root, name, spec, script):
-    env = environment()
+    env = download_environment(root)
     target = native_path(root, name)
     if name == 'codex':
         env.update(CODEX_INSTALL_DIR=str(target.parent), CODEX_NON_INTERACTIVE='1')
@@ -137,8 +161,22 @@ def run_installer(root, name, spec, script):
         env.update(spec.get('fallback_env', {}))
     # Upstream sees its destination on PATH and does not need to edit shell rc files.
     env['PATH'] = str(target.parent) + os.pathsep + env.get('PATH', os.defpath)
-    run([spec['shell'], script, *spec.get('args', [])], env=env, cwd=script.parent,
-        stdin=sp.DEVNULL)
+    curl = shutil.which('curl') or ('/usr/bin/curl' if os.access('/usr/bin/curl', os.X_OK) else None)
+    if not curl:
+        raise RuntimeError('curl is required for official installers')
+    # Scope the adapter to this installer process tree. Never edit upstream
+    # scripts or the user's curlrc, and keep metadata stdout free of progress.
+    with tempfile.TemporaryDirectory(prefix='workbench-installer-') as tmp:
+        wrapper = Path(tmp) / 'curl'
+        command = [sys.executable, '-B', str(REPO / 'libexec/installer_curl.py'),
+                   '--curl', curl, '--cache', str(root / 'cache/ai-downloads'), '--']
+        wrapper.write_text('#!/bin/sh\nexec ' + shlex.join(command) + ' "$@"\n')
+        wrapper.chmod(0o700)
+        env['PATH'] = tmp + os.pathsep + env['PATH']
+        if env.get('https_proxy'):
+            print('[DOWNLOAD] 使用已配置的代理；程序下载支持重试、续传和进度显示。', flush=True)
+        run([spec['shell'], script, *spec.get('args', [])], env=env, cwd=script.parent,
+            stdin=sp.DEVNULL)
 
 
 def install(root, name, spec, update=False, migrate_v1=False):

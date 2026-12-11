@@ -7,8 +7,9 @@
 生成配置时覆盖订阅或旧本机覆写中的 `fake-ip` 模式，并移除 `fake-ip-*` 参数，
 安装和订阅更新均遵循此设置。TUN 排除 Tailscale 接口和对应网段。
 通用 DNS 列表保留已有解析器，并补入阿里、腾讯、Cloudflare、Google 的 DoH 地址，
-以及北师大 `172.16.213.102`。校内 DNS 与其他服务器处于同一个 `nameserver` 列表，
-不限定域名、不按网络自动启停；校外是否可达取决于网络路由。已有 MagicDNS 专用策略保留。
+移除曾加入通用列表的校内 DNS `172.16.213.102/.103`，保留已有的校内域名与 MagicDNS 专用策略。
+AI 与 GitHub 下载域名使用经代理访问的公共 DoH；节点自身域名仍使用独立解析器，避免循环依赖。
+HTTP/TLS/QUIC 嗅探将域名用于实际目标连接，避免 TUN 遇到错误的系统 DNS 地址后仍把该 IP 交给代理。
 Steam 使用原生 HTTPS，平台服务和游戏回退组分开；
 [完整网络路径与排查](steamdeck-network.md)。系统 CA 信任不会自动传入 Steam 容器。
 
@@ -74,6 +75,16 @@ wb mihomo update ui            # 仅 MetaCubeXD；刷新网页生效
 健康界面仅更新缓存修复标记；执行后刷新页面，必要时按 `Ctrl+Shift+R`。
 有经过校验的下载缓存时可离线修复；失败时保留当前界面。
 此命令仅修复网页兼容层，不修改订阅、内核、节点选择或 DNS 设置，不重启服务，也不需要 sudo。
+
+已有 Steam Deck 或 Fedora 原生 Mihomo 用户服务可执行 `wb mihomo fix network`。
+该命令验证候选配置、备份原配置，再修复上述 DNS 与嗅探设置；运行中的服务会重启，
+启用失败自动恢复原配置。它保留节点选择、分流规则及 TUN 开关，不改写系统 DNS，且不需要 sudo。
+Fedora 此入口只维护已安装的服务，不代表支持完整的 Mihomo 安装工作流。
+
+Claude Code、Codex 和 OpenCode 官方安装器在没有显式代理设置时，会使用运行中的本机
+Mihomo 混合端口（direct 模式除外）。安装过程中的 curl 下载有超时、重试和进度显示；
+支持 Range 的程序包保留部分下载到 `~/Software/cache/ai-downloads`，再次更新可续传。
+这能避免错误解析、无限等待和重复下载，但实际速度仍取决于节点及上游链路。
 `update core` 需在本机 Konsole 执行管理员授权；原本停止的服务保持停止。
 
 ## 每日订阅更新

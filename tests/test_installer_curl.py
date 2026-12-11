@@ -1,0 +1,79 @@
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+PAYLOAD = b'installer-download-fixture\n' * 4096
+
+
+@unittest.skipUnless(shutil.which('curl'), 'curl is required')
+class InstallerCurlTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.requests = []
+        self.fail = True
+        test = self
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                requested = self.headers.get('Range')
+                test.requests.append(requested)
+                start = int(requested.split('=')[1].split('-')[0]) if requested else 0
+                body = PAYLOAD[start:]
+                self.send_response(206 if requested else 200)
+                self.send_header('Content-Length', str(len(body)))
+                if requested:
+                    self.send_header('Content-Range', f'bytes {start}-{len(PAYLOAD)-1}/{len(PAYLOAD)}')
+                self.end_headers()
+                self.wfile.write(body[:1024] if test.fail else body)
+                self.wfile.flush()
+                self.close_connection = True
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f'http://127.0.0.1:{self.server.server_port}/asset.gz'
+
+    def call(self, *args):
+        code = ('import sys; from pathlib import Path; from installer_curl import transfer; '
+                'sys.exit(transfer(sys.argv[1],Path(sys.argv[2]),sys.argv[3:],attempts=1,pause=0))')
+        return subprocess.run([sys.executable, '-B', '-c', code, shutil.which('curl'),
+                               str(self.root / 'cache'), '-fsSL', *args, self.url],
+                              env=dict(os.environ, PYTHONPATH=str(REPO / 'libexec'), NO_PROXY='127.0.0.1'),
+                              capture_output=True, timeout=15)
+
+    def test_partial_file_survives_failure_and_next_invocation_resumes_exact_bytes(self):
+        output = self.root / 'asset.gz'
+        output.write_bytes(b'previous complete installation')
+        first = self.call('-o', str(output))
+        self.assertEqual(first.returncode, 18, first.stderr)
+        self.assertEqual(output.read_bytes(), b'previous complete installation')
+        part = next((self.root / 'cache').glob('*.part'))
+        self.assertEqual(part.stat().st_size, 1024)
+        self.fail = False
+        second = self.call('-o', str(output))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.requests, [None, 'bytes=1024-'])
+        self.assertEqual(hashlib.sha256(output.read_bytes()).digest(), hashlib.sha256(PAYLOAD).digest())
+        self.assertFalse(part.exists())
+
+    def test_failed_stdout_is_not_published_as_corrupt_metadata(self):
+        first = self.call()
+        self.assertEqual(first.returncode, 18, first.stderr)
+        self.assertEqual(first.stdout, b'')
+        self.fail = False
+        second = self.call()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, PAYLOAD)
+        self.assertEqual(self.requests, [None, None])

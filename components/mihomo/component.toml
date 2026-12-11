@@ -18,7 +18,10 @@ description = "列出对象与本机状态"
 description = "检查配置和安装状态"
 
 [actions.fix]
-description = "自动修复网页 DNS 兼容层、配置快照和缓存"
+description = "修复网页；network 修复 Linux DNS 与 TUN 域名分流"
+platforms = ["macos", "steamdeck", "fedora"]
+arguments = "[network]"
+targets = ["network"]
 
 [actions.install]
 description = "补齐缺失项目，保留已有安装"

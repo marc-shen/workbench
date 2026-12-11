@@ -89,6 +89,10 @@ def main(name, argv):
         return backend('language-servers.py', {'list': 'plan', 'update': 'upgrade'}.get(action, action), install['storage_name'], *args)
     if kind == 'network':
         service = install['service']
+        if service == 'mihomo' and action == 'fix' and args == ['network']:
+            return backend('mihomo_network_repair.py', '--prefix', ROOT)
+        if service == 'mihomo' and action == 'fix' and platform == 'fedora':
+            raise RuntimeError('Fedora 的现有用户服务请使用 wb mihomo fix network')
         if service == 'mihomo' and action == 'update':
             if not args:
                 print('用法：wb mihomo update <subscription|core|ui>\n'

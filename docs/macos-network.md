@@ -284,9 +284,9 @@ DNS 启动解析使用多个独立公共解析器；节点域名解析同时保�
 所有代理节点失效。验收需覆盖 AI 策略组的实际 HTTPS 请求，不能只检查 Google/Apple。
 通用 `nameserver` 列表保留原有条目，并补入阿里 `https://dns.alidns.com/dns-query`、
 腾讯 `https://doh.pub/dns-query`、Cloudflare `https://cloudflare-dns.com/dns-query`、
-Google `https://dns.google/dns-query` 和北师大 `172.16.213.102`。
-北师大 DNS 始终保留在同一个通用列表中，不限定域名或网络，也不是只作为 fallback；
-是否能响应取决于当前网络能否访问该校内地址。已有 MagicDNS 等专用域名策略继续保留。
+Google `https://dns.google/dns-query`。不再将校内 `172.16.213.102/.103` 放入通用列表；
+已有校内域名和 MagicDNS 专用解析策略继续保留。AI 与 GitHub 下载域名使用经代理访问的公共 DoH，
+HTTP/TLS/QUIC 嗅探同时覆盖实际目标地址，避免把错误的系统 DNS 地址交给代理。
 
 组件清单固定 Mihomo 1.19.34、MetaCubeXD 1.276.0，使用官方发布包及 SHA256。
 2026-11-23 排障时曾用签名校验通过的 Clash Verge 内置 1.19.33 恢复网络，旧版本保留
