@@ -8,11 +8,11 @@ from mihomo_runtime import private_json
 from mihomo_dns import DISPLAYABLE_NAMESERVERS
 
 REPO = Path(__file__).resolve().parents[1]
-MARKER = '/* workbench-dns-v1 */'
-UPDATE_HANDLER = ('async function Ge(){ge.value||!y.value?.isUpdateAvailable||'
-                  'window.confirm(F(`upgradeUIConfirm`))&&'
-                  '(await v.upgradeUIAPI(),window.location.reload())}')
-MANAGED_UPDATE_HANDLER = ('async function Ge(){window.alert('
+MARKER = '/* workbench-dns-v2 */'
+UPDATE_HANDLER = ('async function Ue(){me.value||!C.value?.isUpdateAvailable||'
+                  'window.confirm(L(`upgradeUIConfirm`))&&'
+                  'await x.upgradeUIAPI()&&window.location.reload()}')
+MANAGED_UPDATE_HANDLER = ('async function Ue(){window.alert('
     '`此界面由 Workbench 管理。请在终端运行 wb mihomo update ui，'
     '以保留 DNS 显示兼容补丁。`)}')
 
@@ -44,33 +44,17 @@ def publish_dns(root, config, ui=None):
 def patch_bundle(source):
     if MARKER in source:
         return source
-    start = source.index('function Je(e){')
-    end = source.index('const Ye=', start)
-    source = source[:start] + (
-        'function Je(e){let{t:n}=I();return workbenchDnsSettings('
-        '{reactive:t,ref:C,onDispose:_e,client:se,notify:M,translate:n,mutate:e.mutate})}'
-    ) + source[end:]
-    replacements = {
-        'Fe=[`fake-ip`,`redir-host`]': 'Fe=[`unknown`,`fake-ip`,`redir-host`]',
-        'E(k(n)(`dnsSettingsNote`))': 'E(k(H).note.value)',
-        'loading:k(H).saving.value,onClick:':
-            'disabled:!k(H).editable.value,loading:k(H).saving.value,onClick:',
-        '},8,[`loading`])])],2)),k(U)': '},8,[`loading`,`disabled`])])],2)),k(U)',
-        '],512),[[S,k(H).form.enhancedMode]]': '],528),[[S,k(H).form.enhancedMode]]',
-        '},null,512),[[N,k(H).form.fakeIpRange]]': '},null,528),[[N,k(H).form.fakeIpRange]]',
-        '},null,512),[[D,k(H).form.useHosts]]': '},null,528),[[D,k(H).form.useHosts]]',
-    }
-    for field in ('enhanced-mode', 'fake-ip-range', 'nameserver', 'fallback', 'use-hosts'):
-        replacements[f'id:`dns-{field}`,'] = f'id:`dns-{field}`,disabled:!k(H).editable.value,'
-    # These two textarea nodes use Vue's explicit dynamic-prop list.
-    replacements['ai=[`placeholder`]'] = 'ai=[`placeholder`,`disabled`]'
-    replacements['ci=[`placeholder`]'] = 'ci=[`placeholder`,`disabled`]'
-    for before, after in replacements.items():
-        if source.count(before) != 1:
-            raise RuntimeError('Unsupported MetaCubeXD DNS bundle; pinned UI changed')
-        source = source.replace(before, after)
-    return (MARKER + '\nimport{createDnsSettings as workbenchDnsSettings}'
-            'from "../workbench-dns.js";\n' + source)
+    # v1.279.1 fixes the upstream editor. Augment only its unsupported-backend
+    # branch; keep the Control Agent editor and its validation flow intact.
+    fallback = '(E(),i(`p`,at,P(L(n)(`dnsUnavailable`)),1))'
+    if source.count(fallback) != 1:
+        raise RuntimeError('Unsupported MetaCubeXD DNS bundle; pinned UI changed')
+    source = source.replace(fallback, 'f(workbenchDnsPanel,{key:1})')
+    # These bindings are from the checksum-pinned release: createElementVNode,
+    # ref, watch, useEndpointStore and useRequest (including backend auth).
+    return (MARKER + '\nimport{createDnsSnapshotPanel}from "../workbench-dns.js";\n'
+            'const workbenchDnsPanel=createDnsSnapshotPanel('
+            '{node:c,ref:V,watch:_,endpointStore:v,client:w});\n' + source)
 
 
 def install(root, ui=None, *, backup=True):

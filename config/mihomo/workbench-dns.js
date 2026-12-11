@@ -1,58 +1,73 @@
-// Stock Mihomo does not expose DNS in GET/PATCH /configs. Never invent a mode.
-export function createDnsSettings({reactive, ref, onDispose, client, notify, translate, mutate}) {
-  const form = reactive({enhancedMode: 'unknown', nameserver: '', fallback: '', fakeIpRange: '', useHosts: false});
-  const saving = ref(false), editable = ref(false), note = ref('正在读取 DNS 设置…');
-  let generation = 0, config;
-  const lines = value => Array.isArray(value) ? value.join('\n') : '';
-  const list = value => value.split('\n').map(line => line.trim()).filter(Boolean);
-  const validMode = mode => ['fake-ip', 'redir-host'].includes(mode);
-
-  async function syncFromConfig(value) {
-    config = value;
+// Read only the selected backend's Workbench snapshot. Standard Mihomo does
+// not expose DNS through GET/PATCH /configs; never infer defaults or save here.
+export function createDnsSnapshot({ref, client}) {
+  const state = ref({status: 'loading', mode: 'unknown', enabled: null, nameservers: [], hidden: 0});
+  let generation = 0;
+  const empty = status => ({status, mode: 'unknown', enabled: null, nameservers: [], hidden: 0});
+  function invalidate() {
+    ++generation;
+    state.value = empty('loading');
+  }
+  async function refresh() {
     const request = ++generation;
-    const dns = value?.dns;
-    editable.value = false;
-    Object.assign(form, {enhancedMode: 'unknown', nameserver: '', fallback: '', fakeIpRange: '', useHosts: false});
-    if (validMode(dns?.['enhanced-mode'])) {
-      Object.assign(form, {enhancedMode: dns['enhanced-mode'], nameserver: lines(dns.nameserver),
-        fallback: lines(dns.fallback), fakeIpRange: dns['fake-ip-range'] || '', useHosts: dns['use-hosts'] ?? false});
-      editable.value = true;
-      note.value = translate('dnsSettingsNote');
-      return;
-    }
-    note.value = '核心未提供 DNS 设置，正在读取 Workbench 已保存配置…';
     try {
-      // Use the selected backend and its existing authentication, not the page origin.
-      const saved = await client().get('ui/workbench-dns.json', {cache: 'no-store', retry: 0, timeout: 5000}).json();
+      const saved = await client().get('ui/workbench-dns.json', {
+        cache: 'no-store', retry: 0, timeout: 5000,
+      }).json();
       if (request !== generation) return;
-      if (saved.schema !== 1 || saved.source !== 'saved-config' || !validMode(saved.dns?.['enhanced-mode'])) {
-        throw new Error('Invalid DNS metadata');
+      const dns = saved?.dns;
+      if (saved?.schema !== 1 || saved.source !== 'saved-config' ||
+          !['fake-ip', 'redir-host'].includes(dns?.['enhanced-mode']) ||
+          typeof dns.enable !== 'boolean' || !Array.isArray(dns.nameserver) ||
+          !dns.nameserver.every(value => typeof value === 'string') ||
+          !Number.isInteger(dns['nameserver-hidden-count']) || dns['nameserver-hidden-count'] < 0) {
+        throw new Error('Invalid DNS snapshot');
       }
-      form.enhancedMode = saved.dns['enhanced-mode'];
-      form.nameserver = lines(saved.dns.nameserver);
-      note.value = '来源：Workbench 已保存配置' + (saved.dns.enable ? '' : '（DNS 未启用）') +
-        '。显示增强模式与默认 DNS 列表，其他字段未提供。修改请使用配置文件并重载。' +
-        (saved.dns['nameserver-hidden-count'] ? '另有自定义 DNS 地址未公开。' : '');
+      state.value = {status: 'ready', mode: dns['enhanced-mode'], enabled: dns.enable,
+        nameservers: dns.nameserver, hidden: dns['nameserver-hidden-count']};
     } catch {
-      if (request !== generation) return;
-      note.value = '无法读取 DNS 模式（unknown）。核心未提供 DNS 设置，且 Workbench 配置不可用。';
+      if (request === generation) state.value = empty('error');
     }
   }
-  function buildPayload() {
-    return {'enhanced-mode': form.enhancedMode, nameserver: list(form.nameserver), fallback: list(form.fallback),
-      'fake-ip-range': form.fakeIpRange, 'use-hosts': form.useHosts};
-  }
-  async function save() {
-    if (!editable.value) return;
-    saving.value = true;
-    try {
-      await mutate({key: 'dns', value: buildPayload()});
-      notify.success(translate('dnsSettingsSaved'));
-    } catch (error) {
-      notify.error(translate('dnsSettingsSaveFailed'), {description: String(error)});
-    } finally { saving.value = false; }
-  }
-  const timer = setInterval(() => { if (config && !editable.value) void syncFromConfig(config); }, 15000);
-  onDispose(() => { ++generation; clearInterval(timer); });
-  return {form, saving, editable, note, syncFromConfig, buildPayload, save};
+  return {state, refresh, invalidate};
+}
+
+export function createDnsSnapshotPanel({node, ref, watch, endpointStore, client}) {
+  return {
+    name: 'WorkbenchDnsSnapshot',
+    setup() {
+      const endpoints = endpointStore();
+      const snapshot = createDnsSnapshot({ref, client});
+      watch(() => [endpoints.currentEndpoint?.id, endpoints.currentEndpoint?.url,
+        endpoints.currentEndpoint?.secret], ([, url], previous, onCleanup) => {
+        snapshot.invalidate();
+        // Vue runs cleanup on endpoint changes AND component unmount. A late
+        // response must never populate another backend's panel or a dead view.
+        const timer = url ? setInterval(() => void snapshot.refresh(), 15000) : null;
+        onCleanup(() => { clearInterval(timer); snapshot.invalidate(); });
+        if (url) void snapshot.refresh();
+      }, {immediate: true, flush: 'sync'});
+      return () => {
+        const value = snapshot.state.value;
+        const status = value.status === 'loading' ? '正在读取 Workbench 已保存的 DNS 配置…' :
+          value.status === 'error' ? '无法读取 DNS 配置（unknown）。请确认所选后端由 Workbench 管理，必要时运行 wb mihomo fix。' :
+          '来源：Workbench 已保存配置。此处只读，不代表内核实时状态；修改请使用配置文件并重载。';
+        return node('div', {'data-testid': 'workbench-dns', class: 'flex flex-col gap-3'}, [
+          node('p', {role: 'status', 'data-testid': 'workbench-dns-status', class: 'text-sm'}, status),
+          node('dl', {class: 'grid grid-cols-2 gap-2 text-sm'}, [
+            node('dt', null, 'DNS 模式'),
+            node('dd', {'data-testid': 'workbench-dns-mode', class: 'font-mono'}, value.mode),
+            node('dt', null, 'DNS 启用状态'),
+            node('dd', null, value.enabled === null ? 'unknown' : value.enabled ? '已启用' : '未启用'),
+          ]),
+          node('div', {'data-testid': 'workbench-dns-nameservers', class: 'flex flex-col gap-1 text-sm'}, [
+            node('p', null, '已保存的默认 DNS 列表'),
+            ...value.nameservers.map(server => node('code', {class: 'break-all'}, server)),
+            ...(value.status === 'ready' && !value.nameservers.length ? [node('p', null, '无可公开的默认 DNS 地址')] : []),
+          ]),
+          ...(value.hidden ? [node('p', {class: 'text-sm'}, `另有 ${value.hidden} 个自定义 DNS 地址未公开。`)] : []),
+        ]);
+      };
+    },
+  };
 }

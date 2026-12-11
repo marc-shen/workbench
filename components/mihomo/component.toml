@@ -63,9 +63,9 @@ url = "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-lin
 sha256 = "2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06"
 
 [install.assets.metacubexd]
-version = "1.276.0"
-url = "https://github.com/MetaCubeX/metacubexd/releases/download/v1.276.0/compressed-dist.tgz"
-sha256 = "8ed5b1e312136a161eb7bbbfc2c4d7dc95217487d0873739668d897ed366af9c"
+version = "1.279.1"
+url = "https://github.com/MetaCubeX/metacubexd/releases/download/v1.279.1/compressed-dist.tgz"
+sha256 = "daee70ee38d37d92e1392c5efab99129a31aae39687a02f668822e495273ff89"
 
 [install.macos.arm64]
 version = "1.19.34"

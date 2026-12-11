@@ -1,4 +1,6 @@
 import json
+import hashlib
+import os
 from pathlib import Path
 import sys
 import shutil
@@ -22,7 +24,7 @@ import assert from 'node:assert/strict';
 let notice;
 globalThis.window = {alert: value => { notice = value; }};
 ''' + patched + '''
-await Ge();
+await Ue();
 assert.match(notice, /wb mihomo update ui/);
 assert.match(notice, /DNS/);
 '''], check=True)
@@ -57,3 +59,31 @@ assert.match(notice, /DNS/);
         with tempfile.TemporaryDirectory() as directory:
             publish_dns(Path(directory), {'dns': {'enable': True}})
             self.assertEqual(list(Path(directory).iterdir()), [])
+
+
+@unittest.skipUnless(os.environ.get('METACUBEXD_ARCHIVE'), 'Set METACUBEXD_ARCHIVE to test the official release')
+class DashboardReleaseTests(unittest.TestCase):
+    def test_official_release_staging_and_reinstall(self):
+        from unittest.mock import patch
+        from mihomo_dashboard import install, MARKER
+        from mihomo_updates import asset_spec, prepare_asset
+        archive = Path(os.environ['METACUBEXD_ARCHIVE'])
+        spec = asset_spec('ui', 'macos')
+        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), spec['sha256'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / 'config/mihomo'
+            folder.mkdir(parents=True)
+            (folder / 'config.yaml').write_text('dns:\n  enable: true\n  enhanced-mode: redir-host\n')
+            with patch('mihomo_updates.archive', return_value=archive):
+                candidate, version = prepare_asset(root, 'ui', 'macos')
+            self.assertEqual(version, spec['version'])
+            snapshot = json.loads((candidate / 'workbench-dns.json').read_text())
+            self.assertEqual(snapshot['dns']['enhanced-mode'], 'redir-host')
+            bundles = list((candidate / '_nuxt').glob('workbench-config-*.js'))
+            self.assertEqual(len(bundles), 1)
+            self.assertIn(MARKER, bundles[0].read_text())
+            before = {p.relative_to(candidate): p.read_bytes() for p in candidate.rglob('*') if p.is_file()}
+            install(root, ui=candidate, backup=False)
+            self.assertEqual(before, {p.relative_to(candidate): p.read_bytes()
+                                     for p in candidate.rglob('*') if p.is_file()})
