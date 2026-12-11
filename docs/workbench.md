@@ -23,7 +23,9 @@
 | 安装 GCC | `workbench gcc install` |
 | 安装 TeX Live | `workbench texlive install` |
 | 整机安装/检查 | `workbench system install` / `workbench system check` |
-| 更新整机方案 | `workbench system update` |
+| 检查可用更新 | `workbench system update` |
+| 执行已确认的更新 | `workbench system upgrade` |
+| 完整更新和配置流程 | `workbench system upgrade --all` |
 | 部署本地配置 | `workbench profile apply` |
 | Git 更新并部署 | `workbench profile update` |
 | 管理安装后端 | `workbench providers list` |
@@ -41,4 +43,4 @@ NO_COLOR=1 workbench list
 ```
 
 组件 TOML 修改后，帮助和补全即时读取；终端补全脚本更新后可重新打开终端或 source ~/.zshrc。
-system update 可能重新编译 Linux Emacs，日常只同步配置使用 profile update。
+system update 仅保存更新检查结果；system upgrade 执行确认有变化的项目。未知项目不会自动执行。完整维护使用 system upgrade --all；Emacs 版本和构建配置相同时默认跳过编译。日常只同步配置使用 profile update。

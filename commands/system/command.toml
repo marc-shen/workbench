@@ -17,7 +17,13 @@ arguments = ""
 description = "按依赖顺序部署完整方案"
 
 [actions.update]
-description = "显式升级方案包含的软件并部署配置"
+description = "只检查更新并保存结果，不安装或重启服务"
+
+[actions.upgrade]
+description = "执行最近一次 update 确认需要的更新"
+
+[actions.upgrade.options]
+--all = "不按检查结果筛选，执行原来的完整更新和配置流程"
 
 [actions.check]
 description = "检查方案中的所有组件"

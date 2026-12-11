@@ -11,7 +11,7 @@ workbench mirrors restore        # 恢复首次换源前的配置
 workbench mirrors apply --plan   # 只预览执行入口，不联网或修改
 ```
 
-`install` 与 `apply` 一样应用 CERNET 联合镜像。以上操作和对象支持 Tab 补全。`workbench system install/update/check` 根据 `platforms/<platform>/platform.toml` 的 `mirror_target` 自动包含换源或检查，安装时先配置镜像，再安装原生依赖。首次安装的 Python/Git/curl 引导仍使用系统现有源。
+`install` 与 `apply` 一样应用 CERNET 联合镜像。以上操作和对象支持 Tab 补全。`workbench system install`、`workbench system upgrade --all` 和 `workbench system check` 根据 `platforms/<platform>/platform.toml` 的 `mirror_target` 自动包含换源或检查，安装时先配置镜像，再安装原生依赖。首次安装的 Python/Git/curl 引导仍使用系统现有源。
 
 镜像目录位于 `catalog/mirrors.toml`。默认统一使用 [CERNET 教育网联合镜像站](https://mirrors.cernet.edu.cn/)，使用 `sjtug-ustc-tuna` 前缀表达清华 → 科大 → 交大的偏好，由联合镜像服务将请求重定向到可用成员站点；Workbench 验证入口可用后保存 CERNET URL，不固定某一次检测选中的学校，也不再在本地逐站选择。标签用 `-` 分隔，越靠右优先级越高；这是偏好而非强制绑定，仓库未收录、站点异常或访问范围不满足时仍由 CERNET 选择其他可用候选。
 

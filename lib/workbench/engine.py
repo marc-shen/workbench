@@ -82,7 +82,7 @@ def lock(root):
         yield
 
 
-def execute(steps, repo, root, platform):
+def execute(steps, repo, root, platform, *, precondition=None):
     console = Console()
     env = dict(os.environ, SOFTWARE_HOME=str(root), SOFTWARE_USER_HOME=str(root),
                WORKBENCH_HOME=str(repo), PROFILE_PLATFORM=platform, PROFILE_PYTHON=sys.executable,
@@ -109,7 +109,14 @@ def execute(steps, repo, root, platform):
         raise RuntimeError('Run as the target user; platform installers request sudo only where needed.')
     deferred = [step for step in steps if step.get('deferred_reason')]
     deferred_components = {step['component'] for step in deferred}
-    with lock(root), sudo_session([step for step in steps if not step.get('deferred_reason')], platform, root):
+    with lock(root):
+        if precondition is not None:
+            precondition()
+        return execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components)
+
+
+def execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components):
+    with sudo_session([step for step in steps if not step.get('deferred_reason')], platform, root):
         stamp = datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S-%f')
         directory = root / 'data/workbench/runs'
         directory.mkdir(parents=True, exist_ok=True)

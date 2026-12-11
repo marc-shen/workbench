@@ -33,11 +33,13 @@ Tab 选择时只读取本机清单和目录，不会联网或执行管理操作�
 | 更新 Zsh 插件和管理器补全 | `workbench fzf-tab update` | 上游 Git HEAD，拒绝覆盖脏插件工作树 |
 | 安装/升级默认 Python CLI | `workbench fortls update` / `workbench basedpyright update` / `workbench ruff update` | 默认 fortls、basedpyright、ruff；额外包可通过参数指定 |
 | 升级语言服务 | 各语言工具组件的 `update` | 当前配置支持的 LSP 和 Ruff |
-| 维护完整安装环境 | `workbench system update` | 管理器、基础 CLI、平台依赖、Emacs、插件、语言服务、配置与末尾检查 |
+| 检查软件更新 | `workbench system update` | 只检查版本并保存结果 |
+| 执行确认的更新 | `workbench system upgrade` | 只执行报告中有变化的组件、必要依赖和检查 |
+| 维护完整安装环境 | `workbench system upgrade --all` | 管理器、基础 CLI、平台依赖、Emacs、插件、语言服务、配置与末尾检查 |
 
-`workbench system update` 在 Linux 会源码重编译 Emacs，在 Deck 还会构建 Modules；它也会重新安装/检查声明的 Emacs 包，但不保证升级所有已有 ELPA 包。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd update --reinstall`。
+`workbench system update` 不执行安装，`upgrade` 使用有效的检查结果；未知或手动项目不自动执行。`upgrade --all` 运行完整方案，但 Emacs 版本与构建配置相同且可用时跳过编译，Deck 已有 Modules 依赖也不重复构建。完整流程会重新安装/检查声明的 Emacs 包，但不保证升级所有已有 ELPA 包。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd update --reinstall`。
 
-`--only` 控制配置部署范围，**不是 install/upgrade 的软件过滤器**；不要用 `workbench system update --only shell` 来期待跳过 Emacs 编译。
+`--only` 控制配置部署范围，**不是 install/upgrade 的软件过滤器**；不要用 `workbench system upgrade --all --only shell` 来期待跳过 Emacs 编译。
 
 ## 版本、依赖和目录
 

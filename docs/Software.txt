@@ -45,7 +45,9 @@ Git 插件跟随上游分支，提交 SHA 是安装收据而不是永久限制�
   software-app install fd ripgrep
   software-app update fd ripgrep
   software-app list
-  workbench system update
+  workbench system update            # 只检查
+  workbench system upgrade           # 执行确认的更新
+  workbench system upgrade --all     # 完整流程
 
 独立项目工具环境：
   software-app create experiment-tools 1 python numpy scipy

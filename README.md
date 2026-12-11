@@ -238,18 +238,26 @@ workbench --platform fedora system install --plan --json
 workbench profile apply            # 部署本地配置
 workbench profile update           # Git 快进拉取后部署
 workbench system check
-workbench system update            # 更新整机方案；Emacs 无变化时跳过编译
+workbench system update            # 只检查并保存需要更新的项目
+workbench system upgrade           # 执行最近检查确认的更新
+workbench system upgrade --all     # 原来的完整更新、配置部署与检查流程
 ```
 
-Steam Deck 通过 SSH 执行整机安装或更新时，Tailscale 升级及网络管理员配置会标记为
+Steam Deck 通过 SSH 执行整机安装或 upgrade --all 时，Tailscale 升级及网络管理员配置会标记为
 `DEFER`，继续执行其余步骤，最后列出需要在 Deck 本机 Konsole 执行的命令。
 有本机待办时返回状态码 2，并记录 `pending`，不报告整轮全部完成。
 在 Deck 本机终端执行包含管理员操作的任务时，workbench 会在第一个步骤之前验证 sudo 授权，并在整轮任务期间续期；密码由 sudo 在终端读取，workbench 不读取或保存密码。已有有效授权时可能不会再次提示密码。非交互执行无法取得授权时立即停止，不等待隐藏的密码输入。
 显式运行 `wb tailscale update` 等单项命令时仍执行 SSH 保护检查。
-整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
+完整整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
 Tailscale 的“其他设备发布了子网路由，但本机未接受”提示仅作为警告展示，不会阻止更新；workbench 不会为消除提示自动开启 `accept-routes`。登录、服务及其他健康问题仍会报告为待处理。
 
 Linux 的 `wb emacs update runtime` 默认先查询 GNU 最新稳定版，再核对已安装版本、平台、依赖方式、构建选项和启动结果；一致时跳过编译，兼容已有安装记录。新版本、构建配置变化或安装损坏会触发重建。若需强制重新编译（例如更换系统编译工具链后），使用 `wb emacs update runtime --rebuild`。不会因为依赖仓库有新包而自动重编译；Deck 已安装的 Modules 依赖也不会随 Emacs 重复构建。`packages` 更新仍独立执行，运行中的 Emacs 服务不会自动重启。
+
+`system update` 现在只做预检查：读取官方版本信息、比较 Git HEAD，或让 uv/Pixi 查询可用更新，不安装软件、不编译、不部署配置、不重启服务。结果保存在 `Software/data/workbench/updates/`。使用 `--json` 可读取结构化报告；`--plan` 只列出检查范围，不联网。
+
+`system upgrade` 只执行报告中确认可更新或缺失的组件，以及必要的依赖安装和相关检查。执行前检查方案、安装状态和报告有效期（24 小时）；成功使用的报告不能重复执行，需要重新运行 `system update`。实际安装器仍按各组件的版本渠道执行，报告不是安装包版本锁。`system upgrade --plan` 可查看将执行的步骤；`--all` 不依赖报告，执行原来的完整流程，但仍保留各组件自身的跳过和安全检查。
+
+目前可预检查 Pixi 工具及依赖、uv 工具、Python、Node、Git 插件、Emacs runtime、AI CLI、WezTerm、Ollama、CrossDesk、Mihomo 订阅和 Deck Tailscale。平台依赖/图形软件集合、Emacs 扩展包及暂不支持的组件会单独标记为手动维护或未知，网络失败也不会伪装成“已是最新”；这些项目不会自动进入选择性升级。存在未知/手动项目时返回状态码 2，已确认的更新仍可用 `upgrade` 执行；可用单项更新或 `upgrade --all` 处理其余项目。配置部署和服务启动不属于版本更新，选择性升级不会自动执行它们。
 
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、
 `scientific`（Linux 科研环境，增加 GCC 和 TeX Live）。默认依据主机选择。

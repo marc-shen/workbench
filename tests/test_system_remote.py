@@ -46,7 +46,7 @@ class RemoteSystemTests(unittest.TestCase):
 
     def test_public_json_plan_exposes_pending_tasks_without_writes(self):
         result = subprocess.run([sys.executable, REPO / 'bin/workbench', '--prefix', self.root,
-                                 '--platform', 'steamdeck', 'system', 'update', '--plan', '--json'],
+                                 '--platform', 'steamdeck', 'system', 'upgrade', '--all', '--plan', '--json'],
                                 env=dict(os.environ, SSH_CONNECTION='test'), capture_output=True, text=True, check=True)
         steps = json.loads(result.stdout)['steps']
         self.assertTrue(any(s.get('manual_command') == ['wb', 'tailscale', 'update'] for s in steps))

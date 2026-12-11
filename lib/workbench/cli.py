@@ -189,6 +189,16 @@ def main(argv=None):
             raise RuntimeError(args.component + ' ' + action + ' takes no targets')
         if choices and any(value not in choices for value in positional):
             raise RuntimeError('Unknown target; choose: ' + ' '.join(choices))
+        if args.component == 'system' and action in ('update', 'upgrade'):
+            if platform != host and not plan_only:
+                raise RuntimeError('--platform may only target another OS with --plan; actual host is ' + host)
+            if action == 'upgrade' and '--all' in tail:
+                if tail.count('--all') != 1:raise RuntimeError('--all 只能指定一次')
+                tail = [a for a in tail if a != '--all']
+                action = 'update'  # Original full workflow, now explicitly opted into.
+            else:
+                from .updates import run as update_workflow
+                return update_workflow(action,tail,components,REPO,root,platform,plan_only=plan_only,as_json=as_json)
         if args.component == 'system' and action in ('install', 'update', 'check'):
             steps = workflow(components, action, tail, REPO, root, platform)
         else:

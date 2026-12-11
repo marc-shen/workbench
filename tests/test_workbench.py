@@ -193,10 +193,10 @@ if '--fail' in sys.argv: raise SystemExit(7)
     def test_every_builtin_has_metadata_help_and_read_only_list(self):
         for name,spec in discover(REPO,self.root).items():
             for action in spec['actions']:
-                result=self.ctl(name,action,'--help')
+                result=self.ctl(name,'--help') if spec.get('implicit_action') else self.ctl(name,action,'--help')
                 self.assertEqual(result.returncode,0,(name,action,result.stderr))
                 self.assertFalse(self.root.exists())
-            result=self.ctl(name,'list')
+            result=self.ctl(name,'--plan') if spec.get('implicit_action') else self.ctl(name,'list')
             self.assertEqual(result.returncode,0,(name,result.stderr))
             self.assertFalse(self.root.exists())
 
