@@ -240,6 +240,12 @@ workbench system check
 workbench system update            # 更新整机方案；Linux 可能重新编译 Emacs
 ```
 
+Steam Deck 通过 SSH 执行整机安装或更新时，Tailscale 升级及网络管理员配置会标记为
+`DEFER`，继续执行其余步骤，最后列出需要在 Deck 本机 Konsole 执行的命令。
+有本机待办时返回状态码 2，并记录 `pending`，不报告整轮全部完成。
+显式运行 `wb tailscale update` 等单项命令时仍执行 SSH 保护检查。
+整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
+
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、
 `scientific`（Linux 科研环境，增加 GCC 和 TeX Live）。默认依据主机选择。
 Mac 网络部署见 [macOS 网络客户端](docs/macos-network.md)。

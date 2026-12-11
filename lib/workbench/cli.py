@@ -52,11 +52,23 @@ def workflow(components, action, args, repo, root, platform):
         operation = item['action']
         if action == 'update' and operation == 'install':
             operation = 'update'
-        planned = engine.plan(components, item['component'], operation, item.get('args', []), repo, root, platform)
+        arguments = item.get('args', [])
+        if action == 'update' and item['component'] == 'mihomo' and operation == 'update' and not arguments:
+            arguments = ['subscription']
+        planned = engine.plan(components, item['component'], operation, arguments, repo, root, platform)
         for step in planned:
             key = (step['component'], step['action'], tuple(step['command']))
             if key in installed:
                 continue
+            if platform == 'steamdeck' and os.environ.get('SSH_CONNECTION'):
+                local = (step['component'] == 'tailscale' and step['action'] in ('update', 'apply', 'stop', 'restart')
+                         or step['component'] == 'mihomo' and (step['action'] == 'apply'
+                             or step['action'] == 'update' and step['command'][-1:] == ['core']))
+                if local:
+                    step['deferred_reason'] = '需在 Steam Deck 本机 Konsole 执行：管理员设置或网络重启可能中断 SSH'
+                    step['manual_command'] = ['wb', step['component'], step['action']]
+                    if step['component'] == 'mihomo' and step['action'] == 'update':
+                        step['manual_command'].append('core')
             steps.append(step); installed.add(key)
     return steps
 
@@ -191,6 +203,8 @@ def main(argv=None):
                 for index, step in enumerate(steps, 1):
                     rows.extend([(str(index) + '. ' + step['component'], step['action']),
                                  ('', shlex.join(step['command']))])
+                    if step.get('deferred_reason'):
+                        rows.append(('', '待本机执行：' + shlex.join(step['manual_command'])))
                 console.table(rows)
             return 0
         if platform != host:

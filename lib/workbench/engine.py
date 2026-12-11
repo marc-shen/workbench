@@ -4,6 +4,7 @@ import datetime
 import fcntl
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -106,7 +107,9 @@ def execute(steps, repo, root, platform):
         return max((code if code >= 0 else 128 - code for code in codes), default=0)
     if os.geteuid() == 0:
         raise RuntimeError('Run as the target user; platform installers request sudo only where needed.')
-    with lock(root), sudo_session(steps, platform, root):
+    deferred = [step for step in steps if step.get('deferred_reason')]
+    deferred_components = {step['component'] for step in deferred}
+    with lock(root), sudo_session([step for step in steps if not step.get('deferred_reason')], platform, root):
         stamp = datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S-%f')
         directory = root / 'data/workbench/runs'
         directory.mkdir(parents=True, exist_ok=True)
@@ -120,6 +123,9 @@ def execute(steps, repo, root, platform):
             temporary.replace(receipt)
         save()
         console.table([('安装日志', log)])
+        if deferred:
+            console.status('PENDING', '以下任务需在 Deck 本机 Konsole 执行；本次继续其余步骤：', 'warn')
+            console.table([('本机执行', shlex.join(step['manual_command'])) for step in deferred])
         try:
             with log.open('w') as stream:
                 log.chmod(0o600)
@@ -128,6 +134,14 @@ def execute(steps, repo, root, platform):
                     # Do not store arbitrary arguments: they may contain private URLs/tokens.
                     progress = dict(component=step['component'], action=step['action'], status='running')
                     record['steps'].append(progress); save()
+                    if step.get('deferred_reason'):
+                        progress.update(status='deferred', reason=step['deferred_reason'],
+                                        manual_command=step['manual_command'])
+                        save()
+                        message = step['component'] + ' ' + step['action'] + '：' + step['deferred_reason']
+                        console.status('DEFER', message, 'warn')
+                        stream.write('[DEFER] ' + message + '\n'); stream.flush()
+                        continue
                     started = time.monotonic()
                     code = stream_command(step['command'], env=env, log=stream,
                                           label=step['component'] + ' ' + step['action'])
@@ -139,10 +153,20 @@ def execute(steps, repo, root, platform):
                                    step['component'] + ' ' + step['action'] + f'（{elapsed(duration)}）',
                                    'ok' if code == 0 else 'warn' if code == 2 else 'error')
                     if code:
+                        if code == 2 and step['action'] == 'check' and step['component'] in deferred_components:
+                            progress['status'] = 'pending'; save()
+                            continue
                         record['status'] = 'pending' if code == 2 else 'failed'; save()
                         console.print('已停止。解决问题后可重跑同一命令。')
                         console.table([('日志', log)])
                         return code
+            if deferred:
+                record['status'] = 'pending'; save()
+                completed = sum(step['status'] == 'ok' for step in record['steps'])
+                console.status('PENDING', f'{completed} 个步骤完成；{len(deferred)} 个任务仍需在 Deck 本机执行', 'warn')
+                console.table([('本机执行', shlex.join(step['manual_command'])) for step in deferred])
+                console.table([('运行记录', receipt)])
+                return 2
             record['status'] = 'ok'; save()
             console.status('DONE', str(len(steps)) + ' 个步骤完成', 'ok')
             console.table([('运行记录', receipt)])
