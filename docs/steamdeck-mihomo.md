@@ -79,6 +79,13 @@ wb mihomo update ui            # 仅 MetaCubeXD；刷新网页生效
 有经过校验的下载缓存时可离线修复；失败时保留当前界面。
 此命令仅修复网页兼容层，不修改订阅、内核、节点选择或 DNS 设置，不重启服务，也不需要 sudo。
 
+`wb mihomo fix` 和 `wb mihomo update ui` 在 macOS、Steam Deck、Fedora、Ubuntu、Debian
+使用同一个网页维护入口。已有配置的 `external-ui` 须指向 `Software/apps/metacubexd/current`；
+命令会校验并恢复固定版本、DNS 显示补丁、网页更新保护及浏览器缓存标记。
+仅同步 Workbench 源码不会改动已安装的面板，旧安装同步后需执行一次 `wb mihomo fix`。
+DNS 区域显示所选后端保存的配置，只读，并非内核实时状态或网页编辑器。
+Fedora、Ubuntu、Debian 的此入口只维护网页；订阅和内核仍由现有安装方式管理。
+
 已有 Steam Deck 或 Fedora 原生 Mihomo 用户服务可执行 `wb mihomo fix network`。
 该命令验证候选配置、备份原配置，再修复上述 DNS、嗅探及 IPv6 接管设置；运行中的服务会重启，
 启用失败自动恢复原配置。它保留节点选择、分流规则及 TUN 开关，不改写系统 DNS，且不需要 sudo。

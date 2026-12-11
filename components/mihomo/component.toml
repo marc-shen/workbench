@@ -19,7 +19,7 @@ description = "检查配置和安装状态"
 
 [actions.fix]
 description = "修复网页；network 修复 Linux DNS 与 TUN 域名分流"
-platforms = ["macos", "steamdeck", "fedora"]
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 arguments = "[network]"
 targets = ["network"]
 
@@ -28,6 +28,7 @@ description = "补齐缺失项目，保留已有安装"
 
 [actions.update]
 description = "分别更新订阅、内核或网页界面"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 arguments = "<subscription|core|ui>"
 targets = ["subscription", "core", "ui"]
 

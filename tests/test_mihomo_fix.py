@@ -13,6 +13,9 @@ import mihomo_fix as repair
 import macos_network as mac
 import deck_network as deck
 from workbench import builtin, privilege
+from workbench.registry import discover, supported
+
+SYSTEMS = ('macos', 'steamdeck', 'fedora', 'ubuntu', 'debian')
 
 
 class FixTests(unittest.TestCase):
@@ -104,11 +107,14 @@ class FixTests(unittest.TestCase):
         self.assert_config_unchanged()
 
     def test_public_dispatch_and_platform_handlers(self):
-        for system, script in [('macos', 'macos_network.py'), ('steamdeck', 'deck_network.py')]:
+        spec = discover(REPO, self.root)['mihomo']
+        for system in SYSTEMS:
+            self.assertTrue(supported(spec, 'fix', system))
+            self.assertTrue(supported(spec, 'update', system))
             with patch.object(builtin, 'detect', return_value=system), \
                     patch.object(builtin, 'backend', return_value=0) as backend:
                 self.assertEqual(builtin.main('mihomo', ['fix']), 0)
-                backend.assert_called_once_with(script, 'mihomo', 'fix')
+                backend.assert_called_once_with('mihomo_fix.py', '--prefix', builtin.ROOT, '--system', system)
         with patch.object(repair, 'fix_dashboard') as fix, patch('mihomo_deck.ensure_yaml', return_value=True):
             deck.dispatch(self.root, 'mihomo', 'fix')
             fix.assert_called_once_with(self.root, 'steamdeck')
@@ -117,6 +123,32 @@ class FixTests(unittest.TestCase):
                 patch.object(sys, 'argv', ['macos_network.py', '--prefix', str(self.root), 'mihomo', 'fix']):
             self.assertEqual(mac.main(), 0)
             fix.assert_called_once_with(self.root, 'macos')
+
+    def test_shared_cli_repairs_every_platform_without_changing_config_or_service(self):
+        for system in SYSTEMS:
+            with self.subTest(system=system):
+                old = self.asset('old-' + system)
+                (old / 'workbench-dns.js').unlink()
+                candidate = self.asset('new-' + system)
+                self.pointer.unlink(missing_ok=True)
+                self.pointer.symlink_to(old)
+                with patch.object(repair, 'prepare_asset', return_value=(candidate, 'test')), \
+                        patch.object(subprocess, 'run') as run, \
+                        patch.object(os, 'umask'), \
+                        patch.object(sys, 'argv', ['mihomo_fix.py', '--prefix', str(self.root), '--system', system]):
+                    self.assertEqual(repair.main(), 0)
+                self.assertEqual(self.pointer.resolve(), candidate)
+                self.assertTrue(old.exists())
+                self.assert_config_unchanged()
+                run.assert_not_called()
+
+    def test_unmanaged_dashboard_is_rejected_before_downloading(self):
+        path = self.root / 'config/mihomo/config.yaml'
+        path.write_text(json.dumps({'external-ui': '/custom/ui'}))
+        with patch.object(repair, 'prepare_asset') as prepare:
+            with self.assertRaisesRegex(RuntimeError, 'external-ui'):
+                repair.fix_dashboard(self.root, 'fedora')
+        prepare.assert_not_called()
 
     def test_fix_plan_has_no_install_dependencies_or_admin_prompt(self):
         result = subprocess.run([sys.executable, REPO / 'bin/workbench', 'mihomo', 'fix', '--plan', '--json'],

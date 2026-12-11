@@ -91,8 +91,8 @@ def main(name, argv):
         service = install['service']
         if service == 'mihomo' and action == 'fix' and args == ['network']:
             return backend('mihomo_network_repair.py', '--prefix', ROOT)
-        if service == 'mihomo' and action == 'fix' and platform == 'fedora':
-            raise RuntimeError('Fedora 的现有用户服务请使用 wb mihomo fix network')
+        if service == 'mihomo' and (action == 'fix' and not args or action == 'update' and args == ['ui']):
+            return backend('mihomo_fix.py', '--prefix', ROOT, '--system', platform)
         if service == 'mihomo' and action == 'update':
             if not args:
                 print('用法：wb mihomo update <subscription|core|ui>\n'
@@ -100,6 +100,8 @@ def main(name, argv):
                 return 0
             if len(args) != 1 or args[0] not in ('subscription', 'core', 'ui'):
                 raise RuntimeError('用法：wb mihomo update <subscription|core|ui>')
+            if platform not in ('macos', 'steamdeck'):
+                raise RuntimeError('此平台目前支持 wb mihomo update ui；订阅和内核请通过现有安装方式更新')
             return backend('macos_network.py' if platform == 'macos' else 'deck_network.py', service, action, args[0])
         if service == 'tailscale' and action in ('set', 'show'):
             sys.path.insert(0, str(REPO / 'libexec'))

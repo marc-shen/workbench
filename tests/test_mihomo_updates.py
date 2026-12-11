@@ -92,7 +92,22 @@ class UpdateTests(unittest.TestCase):
                 with self.subTest(system=system,target=target),patch.object(builtin,'detect',return_value=system), \
                         patch.object(builtin,'backend',return_value=0) as backend:
                     self.assertEqual(builtin.main('mihomo',['update',target]),0)
-                    backend.assert_called_once_with(script,'mihomo','update',target)
+                    if target == 'ui':
+                        backend.assert_called_once_with('mihomo_fix.py', '--prefix', builtin.ROOT, '--system', system)
+                    else:
+                        backend.assert_called_once_with(script,'mihomo','update',target)
+
+    def test_existing_linux_services_can_update_dashboard_without_deck_backend(self):
+        for system in ('fedora', 'ubuntu', 'debian'):
+            with self.subTest(system=system), patch.object(builtin, 'detect', return_value=system), \
+                    patch.object(builtin, 'backend', return_value=0) as backend:
+                self.assertEqual(builtin.main('mihomo', ['update', 'ui']), 0)
+                backend.assert_called_once_with('mihomo_fix.py', '--prefix', builtin.ROOT, '--system', system)
+                backend.reset_mock()
+                for target in ('subscription', 'core'):
+                    with self.assertRaisesRegex(RuntimeError, '此平台目前支持'):
+                        builtin.main('mihomo', ['update', target])
+                backend.assert_not_called()
 
     def test_subscription_dispatch_does_not_update_assets(self):
         with patch('mihomo_deck.daily_update') as daily,patch.object(updates,'update_asset') as asset:

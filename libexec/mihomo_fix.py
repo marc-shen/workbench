@@ -45,7 +45,7 @@ def fix_dashboard(root, system):
     root = Path(root).resolve()
     config_path = root / 'config/mihomo/config.yaml'
     if not config_path.is_file():
-        raise RuntimeError('请先运行 wb mihomo install，再运行 wb mihomo fix')
+        raise RuntimeError('需要已有 Workbench 管理的 Mihomo 配置：' + str(config_path))
     config = yaml.safe_load(config_path.read_text())
     pointer = root / 'apps/metacubexd/current'
     if not isinstance(config, dict) or config.get('external-ui') != str(pointer):
@@ -82,3 +82,33 @@ def fix_dashboard(root, system):
     finally:
         if not activated:
             shutil.rmtree(candidate)
+
+
+def main():
+    """One dashboard entry point for every supported host, independent of services."""
+    import argparse
+    import os
+    import sys
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--prefix', type=Path, required=True)
+    parser.add_argument('--system', choices=('macos', 'steamdeck', 'fedora', 'ubuntu', 'debian'), required=True)
+    args = parser.parse_args()
+    root = args.prefix.expanduser().resolve()
+    os.umask(0o077)
+    try:
+        import yaml
+    except ImportError:
+        helper = root / 'data/mihomo-helper-3.12/bin/python'
+        if not helper.is_file() or Path(sys.executable) == helper:
+            raise RuntimeError('Existing Mihomo YAML runtime is required')
+        os.execv(str(helper), [str(helper), '-B', __file__, '--prefix', str(root), '--system', args.system])
+    fix_dashboard(root, args.system)
+    return 0
+
+
+if __name__ == '__main__':
+    import subprocess
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        raise SystemExit('mihomo dashboard repair: ' + str(error))
