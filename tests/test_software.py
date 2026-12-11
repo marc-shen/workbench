@@ -1,7 +1,8 @@
 """Verify that a failed smoke test never replaces a working command."""
-import importlib.util,json,tempfile,unittest,subprocess,shutil,types,os
+import importlib.util,json,tempfile,unittest,subprocess,shutil,types,os,sys
 from pathlib import Path
 from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'libexec'))
 spec=importlib.util.spec_from_file_location('software',Path(__file__).resolve().parents[1]/'libexec/software.py')
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 class InstallTests(unittest.TestCase):
@@ -11,8 +12,10 @@ class InstallTests(unittest.TestCase):
    temporary=archive.with_name(archive.name+'.download');temporary.write_bytes(b'partial')
    with patch.object(s,'run',side_effect=subprocess.CalledProcessError(92,['curl'])) as download:
     with self.assertRaises(subprocess.CalledProcessError):s.fetch('https://example.invalid/tool.AppImage',archive)
-   self.assertIn('--continue-at',download.call_args.args[0])
-   self.assertEqual(download.call_args.args[0][-1],temporary)
+   command=download.call_args.args[0]
+   self.assertEqual(command[command.index('--partial-path')+1],temporary)
+   self.assertEqual(command[-1],archive)
+   self.assertEqual(command[command.index('--max-time')+1],'300')
    self.assertEqual(archive.read_bytes(),b'old verified archive')
    self.assertEqual(temporary.read_bytes(),b'partial')
 

@@ -10,14 +10,18 @@ def run(args, **kw):
  return sp.run(list(map(str,args)),check=True,**kw)
 def output(args,**kw):return sp.check_output(list(map(str,args)),text=True,**kw)
 def fetch(url,dest):
+ from download_network import environment as download_environment
  dest.parent.mkdir(parents=True,exist_ok=True)
- options=['curl','-4','-fsSL','--retry','4','--retry-all-errors','--connect-timeout','20','--max-time','1800']
- if os.environ.get('PROFILE_DOWNLOAD_PROXY') and 'github.com/' in url and 'api.github.com' not in url:
-  options+=['--proxy',os.environ['PROFILE_DOWNLOAD_PROXY']]
- temporary=dest if url.endswith(('.tar.gz','.tar.xz')) else dest.with_name(dest.name+'.download')
- if url.endswith(('.tar.gz','.tar.xz','.AppImage')) and temporary.exists():options+=['--continue-at','-']
- run([*options,url,'-o',temporary])
- if temporary!=dest:os.replace(temporary,dest)
+ root=Path(os.environ.get('SOFTWARE_HOME',str(Path.home()/'Software')))
+ env=download_environment(root)
+ timeout='45' if 'api.github.com/' in url or dest.suffix=='.json' else '300'
+ options=[sys.executable,'-B',REPO/'libexec/installer_curl.py',
+          '--curl',shutil.which('curl') or 'curl','--cache',root/'cache/downloads',
+          '--partial-path',dest.with_name(dest.name+'.download'),'--',
+          '-fsSL','--max-time',timeout]
+ if env.get('https_proxy') or env.get('HTTPS_PROXY') or env.get('all_proxy') or env.get('ALL_PROXY'):
+  print('[DOWNLOAD] 使用已配置的代理；支持重试、续传和进度显示。',flush=True)
+ run([*options,url,'-o',dest],env=env)
 def host_platform():return {('Darwin','arm64'):'osx-arm64',('Darwin','x86_64'):'osx-64',('Linux','x86_64'):'linux-64',('Linux','aarch64'):'linux-aarch64'}[(platform.system(),platform.machine())]
 def atomic_link(src,dest,root):
  dest.parent.mkdir(parents=True,exist_ok=True)

@@ -77,3 +77,24 @@ class InstallerCurlTests(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(second.stdout, PAYLOAD)
         self.assertEqual(self.requests, [None, None])
+
+    def test_common_fetch_resumes_ollama_zstd_and_publishes_only_complete_bytes(self):
+        output = self.root / 'ollama-linux-amd64.tar.zst'
+        output.write_bytes(b'previous verified archive')
+        partial = output.with_name(output.name + '.download')
+        # Exercise the actual software.fetch -> adapter -> curl process chain.
+        command = [sys.executable, '-B', '-c',
+                   'import sys; from pathlib import Path; from software import fetch; fetch(sys.argv[1],Path(sys.argv[2]))',
+                   self.url.replace('/asset.gz', '/ollama-linux-amd64.tar.zst'), str(output)]
+        env = dict(os.environ, PYTHONPATH=str(REPO / 'libexec'), SOFTWARE_HOME=str(self.root), NO_PROXY='127.0.0.1')
+        first = subprocess.run(command, env=env, capture_output=True, timeout=20)
+        self.assertNotEqual(first.returncode, 0)
+        self.assertEqual(output.read_bytes(), b'previous verified archive')
+        offset = partial.stat().st_size
+        self.assertGreater(offset, 0)
+        self.fail = False
+        second = subprocess.run(command, env=env, capture_output=True, timeout=20)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.requests[-1], f'bytes={offset}-')
+        self.assertEqual(output.read_bytes(), PAYLOAD)
+        self.assertFalse(partial.exists())

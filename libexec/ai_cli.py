@@ -48,24 +48,8 @@ def environment():
 
 
 def download_environment(root):
-    env = environment()
-    if any(env.get(key) for key in ('https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')):
-        return env
-    # Send domain names to the local proxy instead of inheriting poisoned system
-    # DNS from a TUN-excluded LAN resolver. Respect explicit proxy/direct intent.
-    if not (root / 'config/mihomo/config.yaml').is_file():
-        return env
-    try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open('http://127.0.0.1:9090/configs', timeout=1) as response:
-            config = json.load(response)
-        port = config.get('mixed-port')
-        if config.get('mode') in ('rule', 'global') and type(port) is int and 0 < port < 65536:
-            proxy = f'http://127.0.0.1:{port}'
-            env.update(https_proxy=proxy, http_proxy=proxy)
-    except (OSError, ValueError):
-        pass
-    return env
+    from download_network import environment as download_env
+    return download_env(root, environment())
 
 
 def version(binary):

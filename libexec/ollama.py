@@ -26,16 +26,20 @@ HOST = '127.0.0.1:11434'
 MODEL = 'qwen3-embedding:0.6b'
 
 
-def latest():
-    result = sp.run(['curl', '-fsSL', '--retry', '2', '--connect-timeout', '20',
-                     '--max-time', '90', 'https://api.github.com/repos/ollama/ollama/releases/latest'],
-                    capture_output=True, text=True)
-    if result.returncode and shutil.which('gh'):
+def latest(root):
+    path = root / 'downloads/ollama/latest.json'
+    try:
+        fetch('https://api.github.com/repos/ollama/ollama/releases/latest', path)
+        release = json.loads(path.read_text())
+    except (OSError, sp.SubprocessError):
+        if not shutil.which('gh'):
+            raise
+        from download_network import environment as download_environment
         result = sp.run(['gh', 'api', 'repos/ollama/ollama/releases/latest'],
-                        capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError('无法查询 Ollama 版本：' + result.stderr.strip())
-    release = json.loads(result.stdout)
+                        capture_output=True, text=True, timeout=45, env=download_environment(root))
+        if result.returncode:
+            raise RuntimeError('无法查询 Ollama 版本：' + result.stderr.strip())
+        release = json.loads(result.stdout)
     if release.get('draft') or release.get('prerelease'):
         raise RuntimeError('Ollama 返回了非正式版')
     return release
@@ -118,11 +122,16 @@ def install(root, host, update=False):
         return
     if host == 'macos' and int(platform.mac_ver()[0].split('.')[0]) < 14:
         raise RuntimeError('Ollama 要求 macOS 14 或更新版本')
-    release = latest()
+    print('[OLLAMA 1/3] 查询官方最新正式版', flush=True)
+    release = latest(root)
     asset, expected = select_asset(release, host, platform.machine())
     package = root / 'downloads/ollama' / release['tag_name'] / asset['name']
     if not package.is_file() or digest(package) != expected:
+        size = f'（{asset["size"] / 1024**3:.2f} GiB）' if asset.get('size') else ''
+        print(f'[OLLAMA 2/3] 下载 {release["tag_name"]} / {asset["name"]}{size}', flush=True)
         fetch(asset['browser_download_url'], package)
+    else:
+        print('[OLLAMA 2/3] 复用已校验的安装包', flush=True)
     if digest(package) != expected:
         package.unlink()
         raise RuntimeError('Ollama SHA256 校验失败')
@@ -130,6 +139,7 @@ def install(root, host, update=False):
     parent.mkdir(parents=True, exist_ok=True)
     app = parent / (release['tag_name'] + '-' + expected[:12])
     if not (app / 'receipt.json').is_file():
+        print('[OLLAMA 3/3] SHA256 校验通过；解压并验证程序', flush=True)
         with tempfile.TemporaryDirectory(prefix='.install-', dir=parent) as temporary:
             stage = Path(temporary)
             extract(package, stage, root)
@@ -140,6 +150,8 @@ def install(root, host, update=False):
             receipt(stage, dict(name='ollama', version=release['tag_name'], backend='upstream',
                                 url=asset['browser_download_url'], sha256=expected))
             stage.rename(app)
+    else:
+        print('[OLLAMA 3/3] 检查已有版本', flush=True)
     verify(app / 'launch/ollama')
     atomic_link(app, current, root)
     atomic_link(current / 'launch/ollama', binary(root), root)

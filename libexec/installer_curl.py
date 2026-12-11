@@ -30,7 +30,7 @@ def output_argument(args):
     return remaining, output
 
 
-def transfer(curl, cache, args, *, attempts=4, pause=1):
+def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
     # Do not retry mutating requests or reinterpret unusual curl invocations.
     urls = [a for a in args if a.startswith(('https://', 'http://'))]
     unsupported = ('--next', '--data', '--data-binary', '--data-raw', '-d', '-F', '--form',
@@ -42,13 +42,18 @@ def transfer(curl, cache, args, *, attempts=4, pause=1):
     to_file = output is not None and output != '-' and not output.startswith('/dev/')
     defaults = ['--connect-timeout', '15', '--max-time', '600', '--speed-limit', '1024', '--speed-time', '30']
     url_path = urlsplit(urls[0]).path
-    resumable = to_file and (url_path.endswith(('.gz', '.xz', '.zst', '.zip', '/claude', '/codex')))
+    resumable = to_file and url_path.endswith(('.gz', '.xz', '.zst', '.zip', '.tgz', '.bz2',
+                                              '.AppImage', '.deb', '.rpm', '/claude', '/codex'))
     cache = Path(cache)
     if resumable:
         cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix='wb-curl-') as temp:
         key = hashlib.sha256(repr(remaining).encode()).hexdigest()
         stage = (cache / (key + '.part')) if resumable else Path(temp) / 'response'
+        if resumable and partial_path is not None:
+            stage = Path(partial_path)
+            if stage.resolve() == Path(output).resolve():
+                raise ValueError('Partial download must not overwrite the published file')
         lock_path = cache / (key + '.lock')
         lock = open(lock_path, 'a') if resumable else nullcontext()
         with lock as handle:
@@ -92,8 +97,20 @@ def transfer(curl, cache, args, *, attempts=4, pause=1):
                                 process.wait()
                     if code == 0:
                         if to_file:
-                            shutil.copyfile(stage, output)
-                            stage.unlink()
+                            destination = Path(output)
+                            if stage.parent.resolve() == destination.parent.resolve():
+                                stage.replace(destination)
+                            else:
+                                # Publish atomically even when cache and output
+                                # are on different filesystems.
+                                fd, candidate = tempfile.mkstemp(prefix='.wb-download-', dir=destination.parent)
+                                os.close(fd)
+                                try:
+                                    shutil.copyfile(stage, candidate)
+                                    os.replace(candidate, destination)
+                                    stage.unlink()
+                                finally:
+                                    Path(candidate).unlink(missing_ok=True)
                         stdout.seek(0)
                         shutil.copyfileobj(stdout, sys.stdout.buffer)
                         sys.stdout.buffer.flush()
@@ -112,11 +129,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--curl', required=True)
     parser.add_argument('--cache', type=Path, required=True)
+    parser.add_argument('--partial-path', type=Path)
     parser.add_argument('args', nargs=argparse.REMAINDER)
     options = parser.parse_args()
     os.umask(0o077)
     args = options.args[1:] if options.args[:1] == ['--'] else options.args
-    return transfer(options.curl, options.cache, args)
+    return transfer(options.curl, options.cache, args, partial_path=options.partial_path)
 
 
 if __name__ == '__main__':

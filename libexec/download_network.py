@@ -1,0 +1,27 @@
+"""Proxy selection shared by Workbench downloads and upstream installers."""
+import json
+import os
+from pathlib import Path
+import urllib.request
+
+
+def environment(root=None, base=None):
+    env = dict(os.environ if base is None else base)
+    if env.get('PROFILE_DOWNLOAD_PROXY'):
+        env.update(https_proxy=env['PROFILE_DOWNLOAD_PROXY'], http_proxy=env['PROFILE_DOWNLOAD_PROXY'])
+    if any(env.get(key) for key in ('https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')):
+        return env
+    root = Path(root or env.get('SOFTWARE_HOME') or Path.home() / 'Software')
+    if not (root / 'config/mihomo/config.yaml').is_file():
+        return env
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open('http://127.0.0.1:9090/configs', timeout=1) as response:
+            config = json.load(response)
+        port = config.get('mixed-port')
+        if config.get('mode') in ('rule', 'global') and type(port) is int and 0 < port < 65536:
+            proxy = f'http://127.0.0.1:{port}'
+            env.update(https_proxy=proxy, http_proxy=proxy)
+    except (OSError, ValueError):
+        pass
+    return env

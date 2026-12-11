@@ -45,6 +45,25 @@ class OllamaTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             ol.select_asset(release(), 'ubuntu', 'riscv64')
 
+    def test_release_query_uses_common_downloader_instead_of_unbounded_curl(self):
+        data = release()
+        def fetch(url, path):
+            self.assertEqual(url, 'https://api.github.com/repos/ollama/ollama/releases/latest')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data))
+        with patch.object(ol, 'fetch', side_effect=fetch), patch.object(ol.sp, 'run') as run:
+            self.assertEqual(ol.latest(self.root), data)
+            run.assert_not_called()
+
+    def test_release_query_gh_fallback_is_bounded_and_uses_download_proxy(self):
+        with patch.object(ol, 'fetch', side_effect=sp.CalledProcessError(35, ['curl'])), \
+                patch.object(ol.shutil, 'which', return_value='/usr/bin/gh'), \
+                patch.dict(os.environ, PROFILE_DOWNLOAD_PROXY='http://127.0.0.1:2080'), \
+                patch.object(ol.sp, 'run', return_value=sp.CompletedProcess([], 0, json.dumps(release()), '')) as run:
+            self.assertEqual(ol.latest(self.root), release())
+            self.assertEqual(run.call_args.kwargs['timeout'], 45)
+            self.assertEqual(run.call_args.kwargs['env']['https_proxy'], 'http://127.0.0.1:2080')
+
     def test_extract_rejects_path_traversal(self):
         package = self.root / 'bad.tgz'
         with tarfile.open(package, 'w:gz') as archive:

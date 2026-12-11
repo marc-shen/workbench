@@ -88,6 +88,11 @@ Claude Code、Codex 和 OpenCode 官方安装器在没有显式代理设置时�
 Mihomo 混合端口（direct 模式除外）。安装过程中的 curl 下载有超时、重试和进度显示；
 支持 Range 的程序包保留部分下载到 `~/Software/cache/ai-downloads`，再次更新可续传。
 这能避免错误解析、无限等待和重复下载，但实际速度仍取决于节点及上游链路。
+
+通用 `software.fetch` 下载入口（包括 Ollama）采用同样的代理选择、重试及进度机制。
+安装包每次尝试最多 5 分钟，连续 30 秒低于 1 KiB/s 会中止重试，最多 4 次；
+版本 JSON 每次最多 45 秒。支持 Range 的压缩包（包括 `.tar.zst`、`.tgz`）和 AppImage
+使用目标文件旁的 `.download` 文件续传，完整下载后才替换目标文件，随后由安装器校验 SHA256。
 `update core` 需在本机 Konsole 执行管理员授权；原本停止的服务保持停止。
 
 ## 每日订阅更新
