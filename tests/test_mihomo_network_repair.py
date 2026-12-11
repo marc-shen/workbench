@@ -49,7 +49,7 @@ class NetworkRepairTests(unittest.TestCase):
         repair_linux_tun(config)
         self.assertEqual(config, original)
 
-    def test_sniffed_domain_replaces_poisoned_ip_and_private_dns_stays_scoped(self):
+    def test_sniffed_domain_replaces_poisoned_ip_and_requested_resolvers_persist(self):
         config = fixture()
         old = copy.deepcopy(config)
         repair_network_settings(config)
@@ -57,10 +57,14 @@ class NetworkRepairTests(unittest.TestCase):
         self.assertTrue(config['sniffer']['sniff']['TLS']['override-destination'])
         self.assertTrue(config['sniffer']['sniff']['QUIC']['override-destination'])
         self.assertEqual(config['sniffer']['skip-domain'], ['private.test'])
-        self.assertNotIn('172.16.213.102', config['dns']['nameserver'])
+        self.assertEqual(config['dns']['nameserver'].count('172.16.213.102'), 1)
+        self.assertEqual(config['dns']['nameserver'].count('8.8.8.8'), 1)
         self.assertIn('https://custom.example/dns-query', config['dns']['nameserver'])
         self.assertEqual(config['dns']['nameserver-policy']['+.corp.example'], '10.0.0.53')
         self.assertTrue(all(x.endswith('#🚀 Main') for x in config['dns']['nameserver-policy']['+.openai.com']))
+        self.assertEqual(config['dns']['nameserver-policy']['+.openai.com'],
+                         ['https://cloudflare-dns.com/dns-query#🚀 Main',
+                          'https://dns.google/dns-query#🚀 Main'])
         for key in ('mode', 'tun', 'proxies', 'proxy-groups', 'rules'):
             self.assertEqual(config[key], old[key])
         again = copy.deepcopy(config)

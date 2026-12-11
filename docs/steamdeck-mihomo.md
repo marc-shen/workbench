@@ -7,7 +7,9 @@
 生成配置时覆盖订阅或旧本机覆写中的 `fake-ip` 模式，并移除 `fake-ip-*` 参数，
 安装和订阅更新均遵循此设置。TUN 排除 Tailscale 接口和对应网段。
 通用 DNS 列表保留已有解析器，并补入阿里、腾讯、Cloudflare、Google 的 DoH 地址，
-移除曾加入通用列表的校内 DNS `172.16.213.102/.103`，保留已有的校内域名与 MagicDNS 专用策略。
+按本机使用需求，同时保留 Google DNS `8.8.8.8` 和校内 DNS `172.16.213.102`，订阅更新后仍保留；
+移除旧的 `172.16.213.103`，保留已有的校内域名与 MagicDNS 专用策略。
+AI/GitHub 域名仍使用经代理访问的 Cloudflare/Google DoH 专用策略。
 AI 与 GitHub 下载域名使用经代理访问的公共 DoH；节点自身域名仍使用独立解析器，避免循环依赖。
 HTTP/TLS/QUIC 嗅探将域名用于实际目标连接，避免 TUN 遇到错误的系统 DNS 地址后仍把该 IP 交给代理。
 Linux 自动路由 TUN 同时启用 IPv6 接管，并排除 Tailscale、ULA、链路本地及多播网段。

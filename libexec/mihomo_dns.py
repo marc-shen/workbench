@@ -1,27 +1,28 @@
 """General-purpose resolvers shared by installed Mihomo configurations."""
 
-DEFAULT_NAMESERVERS = (
+DEFAULT_DOH_NAMESERVERS = (
     'https://dns.alidns.com/dns-query',
     'https://doh.pub/dns-query',
     'https://cloudflare-dns.com/dns-query',
     'https://dns.google/dns-query',
 )
 
+DEFAULT_NAMESERVERS = DEFAULT_DOH_NAMESERVERS + ('8.8.8.8', '172.16.213.102')
+
 # Only known, credential-free resolver addresses may enter the static dashboard.
 DISPLAYABLE_NAMESERVERS = frozenset(DEFAULT_NAMESERVERS) | {
     '223.5.5.5', '223.6.6.6', '119.29.29.29', '1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4',
-    '172.16.213.102',  # Display legacy configurations without making this a default.
+    '172.16.213.102',
 }
 
 
 def add_default_nameservers(dns):
-    # A private campus resolver must not race public resolvers for every domain.
-    # Retain scoped nameserver-policy entries for private names instead.
+    # Preserve the user's requested public and campus resolvers across refreshes.
     existing = dns.get('nameserver') or []
     if isinstance(existing, str):
         existing = [existing]
     dns['nameserver'] = list(dict.fromkeys(
-        [server for server in existing if server not in ('172.16.213.102', '172.16.213.103')]
+        [server for server in existing if server != '172.16.213.103']
         + list(DEFAULT_NAMESERVERS)))
 
 
@@ -62,7 +63,7 @@ def repair_network_settings(config):
     dns = config.setdefault('dns', {})
     add_default_nameservers(dns)
     dns.setdefault('default-nameserver', ['223.5.5.5', '119.29.29.29'])
-    dns.setdefault('proxy-server-nameserver', list(DEFAULT_NAMESERVERS[:2]))
+    dns.setdefault('proxy-server-nameserver', list(DEFAULT_DOH_NAMESERVERS[:2]))
     # Use a real configured proxy group, never an interface or an invented node.
     groups = [group for group in config.get('proxy-groups', [])
               if group.get('type') == 'select' and group.get('proxies')]
@@ -78,7 +79,7 @@ def repair_network_settings(config):
                      if rule.startswith('MATCH,') and len(rule.split(',')) >= 2), None)
     group = max(groups, key=lambda item: (references.get(item['name'], 0),
                                           item['name'] == catchall))['name']
-    resolvers = [server + '#' + group for server in DEFAULT_NAMESERVERS[2:]]
+    resolvers = [server + '#' + group for server in DEFAULT_DOH_NAMESERVERS[2:]]
     policy = dns.setdefault('nameserver-policy', {})
     for domain in ('chatgpt.com', 'openai.com', 'oaistatic.com', 'oaiusercontent.com',
                    'claude.ai', 'anthropic.com', 'github.com', 'githubusercontent.com', 'githubassets.com'):
