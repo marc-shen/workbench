@@ -92,7 +92,7 @@ def component_help(console, name, spec, action=None, targets=()):
     console.print()
     console.title('选项')
     options = list(info.get('options', {}).items())
-    options += [('--plan', '仅预览，不执行或写入'), ('--json', '与 --plan 一起使用，输出 JSON'),
+    options += [('--plan', '仅预览，不执行或写入'), ('--json', '输出结构化更新检查结果' if name == 'system' and action == 'update' else '与 --plan 一起使用，输出 JSON'),
                 ('-h, --help', '显示帮助')]
     console.table(options)
     console.print()

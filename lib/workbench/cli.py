@@ -88,7 +88,7 @@ def main(argv=None):
     parser.add_argument('--category', choices=CATEGORIES, help='按用途分类筛选列表')
     parser.add_argument('--tag', help='按标签筛选列表')
     parser.add_argument('--version', action='version', version=__version__, help='显示版本')
-    parser.add_argument('--json', action='store_true', help='组件列表或 --plan 使用 JSON 输出')
+    parser.add_argument('--json', action='store_true', help='组件列表、更新检查或 --plan 使用 JSON 输出')
     parser.add_argument('--plan', action='store_true', help='仅预览，不执行或写入')
     parser.add_argument('component', nargs='?', help='组件名称；list 列出全部组件')
     parser.add_argument('args', nargs=argparse.REMAINDER, help='<action> [<target> ...] [options]')
