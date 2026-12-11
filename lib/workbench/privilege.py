@@ -9,9 +9,18 @@ import threading
 from .ui import Console
 
 
-def needs_admin(steps):
+def needs_admin(steps, platform=None):
     for step in steps:
         name, action = step['component'], step['action']
+        if platform == 'steamdeck':
+            # Deck builds and Mihomo service control are user-owned. Only
+            # system Tailscale operations and network setup need root.
+            if name == 'tailscale' and action in ('update', 'apply', 'start', 'stop', 'restart', 'set'):
+                return True
+            if name == 'mihomo' and (action == 'apply' or action == 'update'
+                    and step.get('command', [])[-2:] == ['update', 'core']):
+                return True
+            continue
         if (name in ('platform', 'emacs', 'texlive', 'crossdesk') and action in ('install', 'update', 'offer')
                 or name == 'tailscale' and action in ('install', 'update', 'apply', 'start', 'stop', 'restart', 'set')
                 or name == 'mihomo' and action in ('apply', 'start', 'stop', 'restart')):
@@ -32,13 +41,23 @@ def sudo_session(steps, platform, root=None):
             # (including apply on a fresh machine) needs an administrator ticket.
             steps = [step for step in steps if step['component'] != 'tailscale'
                      or step['action'] in ('install', 'update', 'apply')]
-    if platform != 'macos' or not sys.stdin.isatty() or not needs_admin(steps):
+    if platform not in ('macos', 'steamdeck') or not needs_admin(steps, platform):
         yield
         return
-    Console().print('管理员验证：请在终端输入密码；本次任务期间自动维持 sudo 授权。')
+    # Remote Deck operations retain the network backend's SSH protection;
+    # deferred workflow steps have already been removed by the executor.
+    if platform == 'steamdeck' and os.environ.get('SSH_CONNECTION'):
+        yield
+        return
+    interactive = sys.stdin.isatty()
+    if platform == 'macos' and not interactive:
+        yield
+        return
+    Console().print('管理员验证：在开始执行前验证 sudo 授权；如有密码提示请在当前终端输入，已有有效授权可能无需再次输入。本次任务期间自动维持授权。')
     # sudo reads the password from the terminal. Never pipe, capture or store it.
-    if subprocess.run(['/usr/bin/sudo', '-v']).returncode:
-        raise RuntimeError('管理员验证失败，安装尚未开始。')
+    if subprocess.run(['/usr/bin/sudo', *([] if interactive else ['-n']), '-v']).returncode:
+        raise RuntimeError('管理员验证失败，安装尚未开始。请在 Deck 本机终端运行该命令以输入密码。'
+                           if platform == 'steamdeck' else '管理员验证失败，安装尚未开始。')
     stop = threading.Event()
 
     def renew():
