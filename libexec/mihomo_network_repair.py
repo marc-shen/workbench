@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.request
 
-from mihomo_dns import repair_network_settings
+from mihomo_dns import repair_network_settings, repair_linux_tun
 from mihomo_setup import configuration_lock
 
 
@@ -65,6 +65,7 @@ def repair(root):
         raise RuntimeError('Invalid Mihomo configuration')
     candidate = copy.deepcopy(config)
     repair_network_settings(candidate)
+    repair_linux_tun(candidate)
     if candidate == config:
         print('DNS 与 TUN 域名分流配置已是修复后的版本。')
         return

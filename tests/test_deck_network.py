@@ -50,6 +50,9 @@ class ComposeTests(unittest.TestCase):
         self.assertIn('100.64.0.0/10', result['tun']['route-exclude-address'])
         self.assertTrue(result['dns']['use-system-hosts'])
         self.assertEqual(result['dns']['nameserver-policy']['+.ts.net'], '100.100.100.100')
+        self.assertTrue(result['ipv6'])
+        self.assertTrue(result['tun']['inet6-address'])
+        self.assertIn('fc00::/7', result['tun']['route-exclude-address'])
 
     def test_idle_health_checks_apply_to_groups_and_providers(self):
         self.provider['proxy-groups'][0]['lazy'] = False

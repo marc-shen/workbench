@@ -10,6 +10,9 @@
 移除曾加入通用列表的校内 DNS `172.16.213.102/.103`，保留已有的校内域名与 MagicDNS 专用策略。
 AI 与 GitHub 下载域名使用经代理访问的公共 DoH；节点自身域名仍使用独立解析器，避免循环依赖。
 HTTP/TLS/QUIC 嗅探将域名用于实际目标连接，避免 TUN 遇到错误的系统 DNS 地址后仍把该 IP 交给代理。
+Linux 自动路由 TUN 同时启用 IPv6 接管，并排除 Tailscale、ULA、链路本地及多播网段。
+顶层 `ipv6: false` 只会关闭 Mihomo 的 IPv6 接管，无法关闭系统原生 IPv6 路由；
+因此它会导致双栈网络上的 curl 绕过代理。DNS 是否返回 AAAA 保留为独立设置。
 Steam 使用原生 HTTPS，平台服务和游戏回退组分开；
 [完整网络路径与排查](steamdeck-network.md)。系统 CA 信任不会自动传入 Steam 容器。
 
@@ -77,7 +80,7 @@ wb mihomo update ui            # 仅 MetaCubeXD；刷新网页生效
 此命令仅修复网页兼容层，不修改订阅、内核、节点选择或 DNS 设置，不重启服务，也不需要 sudo。
 
 已有 Steam Deck 或 Fedora 原生 Mihomo 用户服务可执行 `wb mihomo fix network`。
-该命令验证候选配置、备份原配置，再修复上述 DNS 与嗅探设置；运行中的服务会重启，
+该命令验证候选配置、备份原配置，再修复上述 DNS、嗅探及 IPv6 接管设置；运行中的服务会重启，
 启用失败自动恢复原配置。它保留节点选择、分流规则及 TUN 开关，不改写系统 DNS，且不需要 sudo。
 Fedora 此入口只维护已安装的服务，不代表支持完整的 Mihomo 安装工作流。
 

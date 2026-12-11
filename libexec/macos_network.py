@@ -113,7 +113,7 @@ def import_verge(root):
 
 def compose(provider, root, overrides=None):
     from mihomo_deck import compose as shared_compose
-    config = shared_compose(provider, root, '127.0.0.1', steam=False, overrides=overrides)
+    config = shared_compose(provider, root, '127.0.0.1', steam=False, overrides=overrides, linux_tun=False)
     config['external-controller'] = '127.0.0.1:9090'
     config['secret'] = ''
     config['tun'].update(device='utun1024', stack='gvisor', **{'dns-mode': 'native'})

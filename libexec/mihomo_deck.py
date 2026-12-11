@@ -11,12 +11,12 @@ import tarfile
 import urllib.request
 
 from config_data import read as read_toml
-from mihomo_dns import add_default_nameservers, repair_network_settings
+from mihomo_dns import add_default_nameservers, repair_network_settings, repair_linux_tun
 from mihomo_setup import PENDING, load_optional, pending_config, prepare_subscription_file, mark_subscription_state
 REPO = Path(__file__).resolve().parents[1]
 
 
-def compose(provider, root, address, *, steam=True, overrides=None):
+def compose(provider, root, address, *, steam=True, overrides=None, linux_tun=True):
     config = copy.deepcopy(provider)
     if not isinstance(config, dict) or not config.get('rules') or not config.get('proxy-groups'):
         raise RuntimeError('Expected a complete Clash configuration with rules and proxy groups')
@@ -86,6 +86,8 @@ def compose(provider, root, address, *, steam=True, overrides=None):
     for provider in config.get('proxy-providers', {}).values():
         provider.setdefault('health-check', {})['lazy'] = True
     repair_network_settings(config)
+    if linux_tun:
+        repair_linux_tun(config)
     return config
 
 

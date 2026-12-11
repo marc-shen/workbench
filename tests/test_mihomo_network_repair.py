@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / 'libexec'), str(REPO / 'lib')]
 import yaml
-from mihomo_dns import repair_network_settings
+from mihomo_dns import repair_network_settings, repair_linux_tun
 import mihomo_network_repair as repair
 from workbench import builtin
 
@@ -27,6 +27,28 @@ def fixture():
 
 
 class NetworkRepairTests(unittest.TestCase):
+    def test_linux_tun_captures_ipv6_without_enabling_tun_or_changing_dns_preference(self):
+        config = fixture()
+        config['ipv6'] = False
+        config['tun'].update(enable=False, **{'auto-route': True, 'route-exclude-address': ['10.0.0.0/8']})
+        config['dns']['ipv6'] = False
+        repair_linux_tun(config)
+        self.assertTrue(config['ipv6'])
+        self.assertFalse(config['tun']['enable'])
+        self.assertFalse(config['dns']['ipv6'])
+        self.assertEqual(config['tun']['inet6-address'], ['fdfe:dcba:9876::1/126'])
+        for excluded in ('10.0.0.0/8', 'fc00::/7', 'fe80::/10', 'fd7a:115c:a1e0::/48'):
+            self.assertIn(excluded, config['tun']['route-exclude-address'])
+        again = copy.deepcopy(config)
+        repair_linux_tun(config)
+        self.assertEqual(config, again)
+
+    def test_linux_tun_does_not_enable_automatic_routing_for_proxy_only_config(self):
+        config = fixture()
+        original = copy.deepcopy(config)
+        repair_linux_tun(config)
+        self.assertEqual(config, original)
+
     def test_sniffed_domain_replaces_poisoned_ip_and_private_dns_stays_scoped(self):
         config = fixture()
         old = copy.deepcopy(config)

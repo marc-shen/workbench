@@ -25,6 +25,25 @@ def add_default_nameservers(dns):
         + list(DEFAULT_NAMESERVERS)))
 
 
+def repair_linux_tun(config):
+    """Capture native IPv6 instead of letting dual-stack clients bypass TUN.
+
+    Mihomo removes the TUN's IPv6 address when top-level ipv6 is false. That
+    setting does not disable the operating system's physical IPv6 default route.
+    """
+    tun = config.get('tun', {})
+    if not tun.get('auto-route') or not (config.get('proxies') or config.get('proxy-providers')):
+        return
+    config['ipv6'] = True
+    tun.setdefault('inet6-address', ['fdfe:dcba:9876::1/126'])
+    exclusions = tun.setdefault('route-exclude-address', [])
+    for address in ('::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8', 'fd7a:115c:a1e0::/48'):
+        if address not in exclusions:
+            exclusions.append(address)
+    # Accept IPv6 input independently of whether DNS should advertise AAAA.
+    config.setdefault('dns', {}).setdefault('ipv6', False)
+
+
 def repair_network_settings(config):
     """Keep routes/selections, but resolve intercepted TLS by its sniffed name.
 
