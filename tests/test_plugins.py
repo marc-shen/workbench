@@ -52,9 +52,9 @@ class PluginTests(unittest.TestCase):
         ok = sp.CompletedProcess(command, 0, 'commit', '')
         with patch('download_network.time.sleep'), patch.object(sp, 'run', side_effect=[
                 eof, eof, ok, denied, eof, eof, eof]) as run:
-            self.assertIs(plugins.remote_git(command), ok)
-            self.assertIs(plugins.remote_git(command), denied)
-            self.assertIs(plugins.remote_git(command), eof)
+            self.assertIs(plugins.retry_transport(command), ok)
+            self.assertIs(plugins.retry_transport(command), denied)
+            self.assertIs(plugins.retry_transport(command), eof)
             self.assertEqual(run.call_count, 7)
 
     def test_failed_clone_can_be_retried(self):

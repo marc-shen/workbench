@@ -9,7 +9,7 @@ import subprocess as sp
 import tempfile
 from urllib.parse import unquote, urlsplit
 
-from download_network import curl_command, environment, remote_git
+from download_network import curl_command, environment, retry_transport
 
 
 class Unknown(RuntimeError):
@@ -49,8 +49,8 @@ class Checker:
 
     def command(self, args, timeout=60):
         try:
-            if args[:2] == ['git', 'ls-remote']:
-                result = remote_git(args, env=self.env, timeout=timeout)
+            if args[:2] == ['git', 'ls-remote'] or args[:2] == [self.root/'bin/pixi', 'update']:
+                result = retry_transport(args, env=self.env, timeout=timeout)
             else:
                 result = sp.run(list(map(str,args)), capture_output=True, text=True, timeout=timeout, env=self.env)
         except (OSError, sp.TimeoutExpired) as error:

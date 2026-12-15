@@ -41,14 +41,18 @@ def curl_command(root=None, *, partial=None):
     return [*command, '--']
 
 
-def remote_git(command, *, env=None, timeout=60):
-    """Retry only Git remote reads that failed during transport."""
+def retry_transport(command, *, env=None, timeout=60, progress=False):
+    """Only for repeatable remote reads and staged Pixi operations."""
     transient = ('unexpected eof', 'connection reset', 'connection timed out',
                  'could not resolve host', 'failed to connect', 'early eof',
-                 'tls connect error', 'gnutls_handshake() failed', 'http/2 stream')
+                 'tls connect error', 'gnutls_handshake() failed', 'http/2 stream',
+                 'unexpected-eof', 'without sending tls close_notify', 'connection refused',
+                 'connection closed before message completed', 'operation timed out')
     for attempt in range(3):
         result = sp.run(command, capture_output=True, text=True, env=env, timeout=timeout)
-        if not result.returncode or attempt == 2 or not any(
-                pattern in result.stderr.lower() for pattern in transient):
+        error = result.stderr.lower()
+        if not result.returncode or attempt == 2 or not any(pattern in error for pattern in transient):
             return result
+        if progress:
+            print(f'[RETRY] 网络传输中断，重试 {Path(command[0]).name} {command[1]}（{attempt+2}/3）', flush=True)
         time.sleep(attempt + 1)

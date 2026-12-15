@@ -6,6 +6,18 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'libexec'))
 spec=importlib.util.spec_from_file_location('software',Path(__file__).resolve().parents[1]/'libexec/software.py')
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 class InstallTests(unittest.TestCase):
+ def test_pixi_retries_interrupted_locked_download_but_not_invalid_packages(self):
+  command=['/example/bin/pixi','install','--locked']
+  eof=subprocess.CompletedProcess(command,1,'','peer closed connection without sending TLS close_notify')
+  ok=subprocess.CompletedProcess(command,0,'','')
+  invalid=subprocess.CompletedProcess(command,1,'','invalid package checksum')
+  with patch('download_network.time.sleep'),patch('download_network.sp.run',side_effect=[eof,ok,invalid]) as run:
+   s.pixi_stage(Path('/example'),'install','--locked')
+   self.assertEqual(run.call_args_list[0],run.call_args_list[1])
+   with self.assertRaises(subprocess.CalledProcessError):
+    s.pixi_stage(Path('/example'),'install','--locked')
+   self.assertEqual(run.call_count,3)
+
  def test_interrupted_appimage_download_resumes_without_replacing_old_archive(self):
   with tempfile.TemporaryDirectory() as t:
    archive=Path(t)/'tool.AppImage';archive.write_bytes(b'old verified archive')

@@ -79,12 +79,21 @@ def manager(root,name):
  for command in (['uv','uvx'] if name=='uv' else ['pixi']):atomic_link(root/'apps'/name/'current/bin'/command,root/'bin'/command,root)
  return app
 
+def pixi_stage(root,*args):
+ from download_network import environment, retry_transport
+ command=[str(root/'bin/pixi'),*map(str,args)]
+ print('+',shlex.join(command),flush=True)
+ result=retry_transport(command,env=environment(root),timeout=None,progress=True)
+ if result.stdout:print(result.stdout,end='',flush=True)
+ if result.stderr:print(result.stderr,file=sys.stderr,end='',flush=True)
+ result.check_returncode()
+
 def resolve(root,name,dependencies):
  work=root/'build/resolve'/(name+'-'+STAMP+'-'+str(os.getpid()));work.mkdir(parents=True,exist_ok=True)
  manifest='[workspace]\nname = '+json.dumps(name)+'\nchannels = ["conda-forge"]\nplatforms = ['+json.dumps(host_platform())+']\n\n[dependencies]\n'
  manifest+=''.join(json.dumps(k)+' = '+json.dumps(v)+'\n' for k,v in dependencies.items())
  (work/'pixi.toml').write_text(manifest)
- pixi=root/'bin/pixi';run([pixi,'lock','--manifest-path',work/'pixi.toml'])
+ pixi=root/'bin/pixi';pixi_stage(root,'lock','--manifest-path',work/'pixi.toml')
  packages=json.loads(output([pixi,'list','--json','--manifest-path',work/'pixi.toml']))
  return work,packages
 
@@ -96,7 +105,7 @@ def install_environment(root,name,version,work,reinstall=False):
   app=app.with_name(version+'-r'+STAMP)
  app.mkdir(parents=True,exist_ok=False)
  for filename in ['pixi.toml','pixi.lock']:shutil.copy2(work/filename,app/filename)
- run([root/'bin/pixi','install','--locked','--manifest-path',app/'pixi.toml'])
+ pixi_stage(root,'install','--locked','--manifest-path',app/'pixi.toml')
  return app
 
 def activation(root,app):

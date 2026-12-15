@@ -10,7 +10,7 @@ import subprocess as sp
 import sys
 import tempfile
 from config_data import plugin_sources
-from download_network import remote_git
+from download_network import retry_transport
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -23,7 +23,7 @@ def git(path, *args):
     command = ['git', '-C', str(path), *args]
     if args[0] == 'fetch':
         try:
-            result = remote_git(command, timeout=120)
+            result = retry_transport(command, timeout=120)
         except sp.TimeoutExpired:
             raise RuntimeError(f'{path.name}: git fetch timed out') from None
     else:
