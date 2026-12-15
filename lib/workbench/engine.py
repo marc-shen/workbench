@@ -164,7 +164,7 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                             progress['status'] = 'pending'; save()
                             continue
                         record['status'] = 'pending' if code == 2 else 'failed'; save()
-                        console.print('已停止。解决问题后可重跑同一命令。')
+                        console.print('已停止。请检查上方输出和日志。')
                         console.table([('日志', log)])
                         return code
             if deferred:

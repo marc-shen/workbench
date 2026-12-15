@@ -10,14 +10,12 @@ def run(args, **kw):
  return sp.run(list(map(str,args)),check=True,**kw)
 def output(args,**kw):return sp.check_output(list(map(str,args)),text=True,**kw)
 def fetch(url,dest):
- from download_network import environment as download_environment
+ from download_network import curl_command, environment as download_environment
  dest.parent.mkdir(parents=True,exist_ok=True)
  root=Path(os.environ.get('SOFTWARE_HOME',str(Path.home()/'Software')))
  env=download_environment(root)
  timeout='45' if 'api.github.com/' in url or dest.suffix in ('.json', '.html') else '300'
- options=[sys.executable,'-B',REPO/'libexec/installer_curl.py',
-          '--curl',shutil.which('curl') or 'curl','--cache',root/'cache/downloads',
-          '--partial-path',dest.with_name(dest.name+'.download'),'--',
+ options=[*curl_command(root,partial=dest.with_name(dest.name+'.download')),
           '-fsSL','--max-time',timeout]
  if env.get('https_proxy') or env.get('HTTPS_PROXY') or env.get('all_proxy') or env.get('ALL_PROXY'):
   print('[DOWNLOAD] 使用已配置的代理；支持重试、续传和进度显示。',flush=True)
@@ -53,7 +51,12 @@ def manager(root,name):
   upstream={'uv':'astral-sh/uv'}[name]
  metadata=root/'downloads'/(name+'-latest.json')
  if not os.environ.get('PROFILE_USE_RELEASE_CACHE'):
-  fetch('https://api.github.com/repos/'+upstream+'/releases/latest',metadata)
+  try:fetch('https://api.github.com/repos/'+upstream+'/releases/latest',metadata)
+  except sp.CalledProcessError:
+   from github_release import from_web
+   release=from_web(upstream,root)
+   temporary=metadata.with_suffix('.json.tmp')
+   temporary.write_text(json.dumps(release));temporary.replace(metadata)
  release=json.loads(metadata.read_text());version=release['tag_name'].removeprefix('v')
  arch={'arm64':'aarch64','aarch64':'aarch64','x86_64':'x86_64'}[platform.machine()]
  target=arch+('-apple-darwin' if platform.system()=='Darwin' else '-unknown-linux-musl')
@@ -182,4 +185,14 @@ def main():
   from config_data import tool_specs
   specs=tool_specs(REPO)
   for name in (args.names or specs):tool(root,name,specs[name],args.reinstall)
-if __name__=='__main__':main()
+if __name__=='__main__':
+ try:main()
+ except sp.CalledProcessError as error:
+  if str(REPO/'libexec/installer_curl.py') in map(str,error.cmd):
+   print(f'[ERROR] 下载失败（curl {error.returncode}），请检查网络和代理后重试。',file=sys.stderr)
+  else:
+   print(f'[ERROR] {Path(error.cmd[0]).name} 执行失败（退出码 {error.returncode}）',file=sys.stderr)
+  sys.exit(1)
+ except (OSError,ValueError,KeyError,RuntimeError) as error:
+  print(f'[ERROR] {error}',file=sys.stderr)
+  sys.exit(1)

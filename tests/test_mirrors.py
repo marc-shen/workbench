@@ -19,6 +19,17 @@ class MirrorsTests(unittest.TestCase):
         self.settings = mirrors.catalog(REPO)
         self.site = self.settings['sites']['cernet']
 
+    def test_transient_tls_failure_retries_without_relaxing_certificate_checks(self):
+        import ssl
+        import urllib.error
+        with patch.object(mirrors.time, 'sleep'), patch.object(mirrors, '_probe') as probe:
+            probe.side_effect = [urllib.error.URLError(ssl.SSLEOFError()), TimeoutError(), 'ok']
+            self.assertEqual(mirrors.probe('https://example.org', 'flatpak'), 'ok')
+            probe.side_effect = urllib.error.URLError(ssl.SSLCertVerificationError())
+            with self.assertRaises(urllib.error.URLError):
+                mirrors.probe('https://example.org', 'flatpak')
+            self.assertEqual(probe.call_count, 4)
+
     def test_all_managers_use_cernet_dispatcher(self):
         self.assertEqual([name for name, _ in mirrors.candidates(self.settings, 'dnf')], ['cernet'])
         self.assertEqual([name for name, _ in mirrors.candidates(self.settings, 'flatpak')], ['cernet'])

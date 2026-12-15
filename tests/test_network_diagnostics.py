@@ -13,6 +13,17 @@ import network_diagnostics as diagnostics
 
 WARNING = 'Some peers are advertising routes but --accept-routes is false'
 
+class SteamTests(unittest.TestCase):
+    def test_tls_retries_preserve_container_ca_and_stop_on_certificate_failure(self):
+        with patch.object(diagnostics.time, 'sleep'), patch.object(diagnostics.sp, 'run',
+                side_effect=[Mock(returncode=c) for c in (28, 35, 0, 60)]) as run:
+            self.assertEqual(diagnostics.steam_https('steam-ca', 'example.org'), 0)
+            self.assertEqual(diagnostics.steam_https('steam-ca', 'example.org'), 60)
+            for call in run.call_args_list:
+                command = call.args[0]
+                self.assertEqual(command[command.index('--cacert')+1], 'steam-ca')
+
+
 class TailscaleHealthTests(unittest.TestCase):
     def check(self, state='Running', health=None, dns=None):
         output=io.StringIO()

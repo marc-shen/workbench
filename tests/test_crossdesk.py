@@ -80,7 +80,7 @@ class CrossDeskTests(unittest.TestCase):
 
     def test_failed_checksum_removes_partial_and_never_publishes_package(self):
         asset, expected = cd.select_asset(release(), 'macos', 'arm64')
-        def download(command):
+        def download(command, **kwargs):
             Path(command[command.index('--output') + 1]).write_bytes(b'corrupt')
         with patch.object(cd, 'run', side_effect=download):
             with self.assertRaisesRegex(RuntimeError, 'SHA256'):

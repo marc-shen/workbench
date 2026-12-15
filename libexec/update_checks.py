@@ -9,7 +9,7 @@ import subprocess as sp
 import tempfile
 from urllib.parse import unquote, urlsplit
 
-from download_network import environment
+from download_network import curl_command, environment
 
 
 class Unknown(RuntimeError):
@@ -58,8 +58,8 @@ class Checker:
         return result.stdout.strip()
 
     def get(self, url):
-        return self.command(['curl','-fsSL','--connect-timeout','10','--max-time','30','--retry','1',
-                             '--proto','=https','--proto-redir','=https',url], timeout=70)
+        return self.command([*curl_command(self.root), '-fsSL','--connect-timeout','10','--max-time','20',
+                             '--proto','=https','--proto-redir','=https',url], timeout=95)
 
     def release(self, upstream):
         try:
@@ -69,9 +69,9 @@ class Checker:
             return version(data['tag_name'])
         except (Unknown, ValueError, KeyError):
             page=self.get(f'https://github.com/{upstream}/releases/latest')
-            tags=set(re.findall(re.escape('/'+upstream+'/releases/expanded_assets/')+r'([\w.+-]+)',page))
-            if len(tags)!=1:raise Unknown('无法从官方 Release 页面确定稳定版本')
-            return version(tags.pop())
+            from github_release import stable_tag
+            try:return version(stable_tag(upstream,page))
+            except ValueError as error:raise Unknown(str(error)) from None
 
     def receipt(self, name):
         path=self.root/'apps'/name/'current/receipt.json'

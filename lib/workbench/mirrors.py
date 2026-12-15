@@ -3,8 +3,11 @@ import datetime
 import json
 from pathlib import Path
 import re
+import ssl
 import subprocess as sp
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from .data import read
@@ -34,6 +37,19 @@ class HTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def probe(url, kind):
     """Read bounded metadata, not a mirror home page or a cached HEAD result."""
+    for attempt in range(3):
+        try:
+            return _probe(url, kind)
+        except OSError as error:
+            reason = getattr(error, 'reason', error)
+            transient = (isinstance(reason, (TimeoutError, ConnectionError, ssl.SSLEOFError))
+                         or isinstance(error, urllib.error.HTTPError) and error.code in (408, 429, 502, 503, 504))
+            if not transient or attempt == 2:
+                raise
+            time.sleep(attempt + 1)
+
+
+def _probe(url, kind):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), HTTPSRedirectHandler())
     request = urllib.request.Request(url, headers={'User-Agent': 'Workbench-mirrors/1'})
     with opener.open(request, timeout=12) as response:

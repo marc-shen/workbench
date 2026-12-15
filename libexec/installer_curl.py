@@ -31,7 +31,7 @@ def output_argument(args):
     return remaining, output
 
 
-def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
+def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
     # Do not retry mutating requests or reinterpret unusual curl invocations.
     urls = [a for a in args if a.startswith(('https://', 'http://'))]
     unsupported = ('--next', '--data', '--data-binary', '--data-raw', '-d', '-F', '--form',
@@ -44,7 +44,12 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
     defaults = ['--connect-timeout', '15', '--max-time', '600', '--speed-limit', '1024', '--speed-time', '30']
     url_path = urlsplit(urls[0]).path
     resumable = to_file and url_path.endswith(('.gz', '.xz', '.zst', '.zip', '.tgz', '.bz2',
-                                              '.AppImage', '.deb', '.rpm', '/claude', '/codex'))
+                                              '.AppImage', '.deb', '.rpm', '.pkg', '/claude', '/codex'))
+    # A timeout after several MiB is useful progress. Keep a hard cap as well
+    # as a consecutive stall limit so broken endpoints still fail promptly.
+    if attempts is None:
+        attempts = 16 if resumable else 4
+    stalls = 0
     cache = Path(cache)
     if resumable:
         cache.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -128,13 +133,19 @@ def transfer(curl, cache, args, *, attempts=4, pause=1, partial_path=None):
                     print(f'[DOWNLOAD] HTTP {status or "error"}', file=sys.stderr, flush=True)
                     if status not in (408, 429) and not (status and 500 <= status < 600) and not (offset and status == 416):
                         return code
-                if code not in RETRYABLE or attempt + 1 == attempts:
+                if code not in RETRYABLE:
                     return code
                 # HTTP 416 / servers without Range support need a fresh GET.
                 if offset and (code == 33 or code == 22 and status == 416):
                     stage.unlink(missing_ok=True)
+                size = stage.stat().st_size if resumable and stage.exists() else 0
+                stalls = 0 if size - offset >= 256 * 1024 else stalls + 1
+                if stalls >= 4 or attempt + 1 == attempts:
+                    if size:
+                        print(f'[DOWNLOAD] 已保留 {size / 1048576:.1f} MiB，重试时将续传。', file=sys.stderr)
+                    return code
                 print(f'[DOWNLOAD] curl exit {code}; retrying', file=sys.stderr, flush=True)
-                time.sleep(pause * (attempt + 1))
+                time.sleep(pause * max(1, stalls))
     return 1
 
 

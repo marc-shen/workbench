@@ -32,6 +32,16 @@ def tailscale_issues():
     return issues
 
 
+def steam_https(ca, host):
+    for attempt in range(3):
+        result = sp.run(['curl', '--noproxy', '*', '--cacert', str(ca), '-sS',
+            '--connect-timeout', '8', '--max-time', '12', '-o', '/dev/null', 'https://' + host + '/'],
+            capture_output=True, timeout=15)
+        if result.returncode not in (6, 7, 28, 35, 52, 56) or attempt == 2:
+            return result.returncode
+        time.sleep(attempt + 1)
+
+
 def steam_tls_issues():
     bundles = {}
     issues = []
@@ -47,11 +57,9 @@ def steam_tls_issues():
             pass
     for ca in bundles.values():
         for host in ('login.steampowered.com', 'steamcommunity.com'):
-            result = sp.run(['curl', '--noproxy', '*', '--cacert', str(ca), '-sS',
-                '--connect-timeout', '3', '--max-time', '5', '-o', '/dev/null', 'https://' + host + '/'],
-                capture_output=True, timeout=7)
-            if result.returncode:
-                issues.append(f'Steam runtime HTTPS failed: {host} (curl {result.returncode})')
+            code = steam_https(ca, host)
+            if code:
+                issues.append(f'Steam runtime HTTPS failed: {host} (curl {code})')
     return list(dict.fromkeys(issues))
 
 

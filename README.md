@@ -257,6 +257,10 @@ Linux 的 `wb emacs update runtime` 默认先查询 GNU 最新稳定版，再核
 
 `system upgrade` 只执行报告中确认可更新或缺失的组件，以及必要的依赖安装和相关检查。执行前检查方案、安装状态和报告有效期（24 小时）；成功使用的报告不能重复执行，需要重新运行 `system update`。实际安装器仍按各组件的版本渠道执行，报告不是安装包版本锁。`system upgrade --plan` 可查看将执行的步骤；`--all` 不依赖报告，执行原来的完整流程，但仍保留各组件自身的跳过和安全检查。
 
+升级中断后，已成功切换的组件会保留。先解决日志中的问题，再依次运行 `wb system update` 和 `wb system upgrade`，让新报告跳过已完成的更新。使用自定义 profile 时，两条命令都要指定同一个 profile。
+
+Pixi、uv 和 CrossDesk 在 GitHub API 不可用时会尝试官方发布页，仍需通过 SHA256 校验。支持续传的下载保留未完成文件，每次最多尝试 16 次，连续 4 次没有新增至少 256 KiB 时提前停止。检查版本元数据最多尝试 4 次，遇到 HTTP 403 等永久错误会提前停止。反复出现 curl 28（超时）或 35（TLS 握手失败）时，请检查当前网络或代理节点。
+
 目前可预检查 Pixi 工具及依赖、uv 工具、Python、Node、Git 插件、Emacs runtime、AI CLI、WezTerm、Ollama、CrossDesk、Mihomo 订阅和 Deck Tailscale。平台依赖/图形软件集合、Emacs 扩展包及暂不支持的组件会单独标记为手动维护或未知，网络失败也不会伪装成“已是最新”；这些项目不会自动进入选择性升级。存在未知/手动项目时返回状态码 2，已确认的更新仍可用 `upgrade` 执行；可用单项更新或 `upgrade --all` 处理其余项目。配置部署和服务启动不属于版本更新，选择性升级不会自动执行它们。
 
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、

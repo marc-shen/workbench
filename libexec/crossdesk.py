@@ -16,6 +16,7 @@ import sys
 import tarfile
 
 from software import atomic_link, install_environment, receipt, resolve, run
+from download_network import curl_command, environment
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'lib'))
@@ -39,14 +40,15 @@ def digest(path):
 
 
 def latest():
-    result = sp.run(['curl', '-fsSL', '--connect-timeout', '20', '--max-time', '90',
-                     '--retry', '2', API], capture_output=True, text=True)
+    result = sp.run([*curl_command(), '-fsSL', '--max-time', '45', API],
+                    capture_output=True, text=True, env=environment())
     # Public API limits are low on shared networks. Reuse gh authentication if available.
     if result.returncode and shutil.which('gh'):
         result = sp.run(['gh', 'api', f'repos/{UPSTREAM}/releases/latest'],
                         capture_output=True, text=True)
     if result.returncode:
-        raise RuntimeError('无法获取 CrossDesk 最新版本：' + result.stderr.strip())
+        from github_release import from_web
+        return from_web(UPSTREAM)
     data = json.loads(result.stdout)
     if data.get('draft') or data.get('prerelease'):
         raise RuntimeError('GitHub 返回了非正式版，停止安装')
@@ -82,12 +84,10 @@ def download(root, asset, expected):
         print('[SKIP] 复用已校验安装包', flush=True)
         return package
     partial = package.with_suffix(package.suffix + '.part')
-    command = ['curl', '-fL', '--progress-bar', '--retry', '3', '--retry-all-errors', '--connect-timeout', '20',
-               '--max-time', '1800', '--proto', '=https', '--proto-redir', '=https',
-               '--continue-at', '-', '--output', str(partial)]
-    if os.environ.get('PROFILE_DOWNLOAD_PROXY'):
-        command += ['--proxy', os.environ['PROFILE_DOWNLOAD_PROXY']]
-    run([*command, asset['browser_download_url']])
+    command = [*curl_command(root, partial=str(partial) + '.download'),
+               '-fsSL', '--max-time', '300', '--proto', '=https', '--proto-redir', '=https',
+               '--output', str(partial), asset['browser_download_url']]
+    run(command, env=environment(root))
     if digest(partial) != expected:
         partial.unlink()
         raise RuntimeError('CrossDesk SHA256 不匹配；已移除损坏下载，请重试')

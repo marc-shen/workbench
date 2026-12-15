@@ -2,6 +2,8 @@
 import json
 import os
 from pathlib import Path
+import shutil
+import sys
 import urllib.request
 
 
@@ -25,3 +27,13 @@ def environment(root=None, base=None):
     except (OSError, ValueError):
         pass
     return env
+
+
+def curl_command(root=None, *, partial=None):
+    """Build the same bounded curl adapter for metadata and release assets."""
+    root = Path(root or os.environ.get('SOFTWARE_HOME') or Path.home() / 'Software')
+    command = [sys.executable, '-B', Path(__file__).with_name('installer_curl.py'),
+               '--curl', shutil.which('curl') or 'curl', '--cache', root / 'cache/downloads']
+    if partial is not None:
+        command += ['--partial-path', partial]
+    return [*command, '--']

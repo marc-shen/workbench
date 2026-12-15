@@ -22,6 +22,8 @@ class InstallerCurlTests(unittest.TestCase):
         self.requests = []
         self.fail_transfer = True
         self.statuses = []
+        self.interruptions = []
+        self.payload = PAYLOAD
         test = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -36,13 +38,14 @@ class InstallerCurlTests(unittest.TestCase):
                     self.end_headers()
                     return
                 start = int(requested.split('=')[1].split('-')[0]) if requested else 0
-                body = PAYLOAD[start:]
+                body = test.payload[start:]
                 self.send_response(206 if requested else 200)
                 self.send_header('Content-Length', str(len(body)))
                 if requested:
-                    self.send_header('Content-Range', f'bytes {start}-{len(PAYLOAD)-1}/{len(PAYLOAD)}')
+                    self.send_header('Content-Range', f'bytes {start}-{len(test.payload)-1}/{len(test.payload)}')
                 self.end_headers()
-                self.wfile.write(body[:1024] if test.fail_transfer else body)
+                limit = test.interruptions.pop(0) if test.interruptions else 1024 if test.fail_transfer else None
+                self.wfile.write(body[:limit])
                 self.wfile.flush()
                 self.close_connection = True
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -59,6 +62,27 @@ class InstallerCurlTests(unittest.TestCase):
                                str(self.root / 'cache'), '-fsSL', *args, self.url],
                               env=dict(os.environ, PYTHONPATH=str(REPO / 'libexec'), NO_PROXY='127.0.0.1'),
                               capture_output=True, timeout=15)
+
+    def test_progress_survives_more_than_four_connections(self):
+        output = self.root / 'asset.gz'
+        self.payload = PAYLOAD * 12
+        self.interruptions = [262144, 0, 0, 262144, 262144]
+        self.fail_transfer = False
+        result = self.call('-o', str(output), attempts=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.requests, [None, 'bytes=262144-', 'bytes=262144-',
+                                        'bytes=262144-', 'bytes=524288-', 'bytes=786432-'])
+        self.assertEqual(output.read_bytes(), self.payload)
+
+    def test_stalled_resume_stops_after_four_failures_and_retains_progress(self):
+        output = self.root / 'asset.gz'
+        self.payload = PAYLOAD * 4
+        self.interruptions = [262144, 0, 0, 0, 0]
+        result = self.call('-o', str(output), attempts=None)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.requests), 5)
+        self.assertFalse(output.exists())
+        self.assertEqual(next((self.root / 'cache').glob('*.part')).stat().st_size, 262144)
 
     def test_forbidden_is_not_retried_and_does_not_replace_metadata(self):
         self.statuses = [403] * 4

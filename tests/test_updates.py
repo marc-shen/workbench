@@ -92,6 +92,14 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertNotIn('private-token',json.dumps(report))
         self.assertEqual(updates.selected_steps(report,self.items,self.components,REPO,self.root,'steamdeck'),[])
 
+    def test_failed_upgrade_points_to_new_inspection_after_partial_changes(self):
+        self.report({'providers:pixi':'update','providers:uv':'update'})
+        output=io.StringIO()
+        with patch.object(engine,'execute',return_value=1),contextlib.redirect_stdout(output):
+            self.assertEqual(updates.run('upgrade',[],self.components,REPO,self.root,'steamdeck'),1)
+        self.assertIn('wb system update',output.getvalue())
+        self.assertIn('wb system upgrade',output.getvalue())
+
     def test_successful_execution_consumes_report_but_keeps_unknown_visible(self):
         self.report({'codex':'update','emacs:packages':'unknown'})
         def execute(steps,*args,precondition):

@@ -216,7 +216,11 @@ def run(action, args, components, repo, root, platform, *, plan_only=False, as_j
         if latest['checked_at']!=report['checked_at']:
             raise RuntimeError('检查结果已被另一轮检查替换，请重新运行 wb system upgrade')
     code=engine.execute(steps,repo,root,platform,precondition=precondition)
-    if code:return code
+    if code:
+        if code != 2 or not any(step.get('deferred_reason') for step in steps):
+            suffix=' '+profile if args else ''
+            Console().print(f'部分组件可能已更新。解决问题后请先运行 wb system update{suffix}，再运行 wb system upgrade{suffix}。')
+        return code
     report['consumed_at']=time.time();save(report_path(root,platform,profile),report)
     if pending:Console().print('已确认的更新已完成；检查结果中仍有未知或手动维护项目。')
     return 2 if pending else 0
