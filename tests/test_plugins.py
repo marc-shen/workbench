@@ -45,6 +45,18 @@ class PluginTests(unittest.TestCase):
             plugins.update(self.target, str(self.upstream))
         self.assertEqual((self.target / 'plugin.zsh').read_text(), 'personal edit\n')
 
+    def test_remote_retry_only_on_transient_transport_errors(self):
+        command = ['git', 'ls-remote', 'origin', 'HEAD']
+        eof = sp.CompletedProcess(command, 128, '', 'TLS connect error: unexpected eof while reading')
+        denied = sp.CompletedProcess(command, 128, '', 'Authentication failed')
+        ok = sp.CompletedProcess(command, 0, 'commit', '')
+        with patch('download_network.time.sleep'), patch.object(sp, 'run', side_effect=[
+                eof, eof, ok, denied, eof, eof, eof]) as run:
+            self.assertIs(plugins.remote_git(command), ok)
+            self.assertIs(plugins.remote_git(command), denied)
+            self.assertIs(plugins.remote_git(command), eof)
+            self.assertEqual(run.call_count, 7)
+
     def test_failed_clone_can_be_retried(self):
         with self.assertRaisesRegex(RuntimeError, 'clone failed'):
             plugins.update(self.target, str(self.root / 'not-a-repository'))

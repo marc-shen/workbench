@@ -10,6 +10,7 @@ import subprocess as sp
 import sys
 import tempfile
 from config_data import plugin_sources
+from download_network import remote_git
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -19,7 +20,14 @@ def sources():
 
 
 def git(path, *args):
-    result = sp.run(['git', '-C', str(path), *args], text=True, capture_output=True)
+    command = ['git', '-C', str(path), *args]
+    if args[0] == 'fetch':
+        try:
+            result = remote_git(command, timeout=120)
+        except sp.TimeoutExpired:
+            raise RuntimeError(f'{path.name}: git fetch timed out') from None
+    else:
+        result = sp.run(command, text=True, capture_output=True)
     if result.returncode:
         raise RuntimeError(f'{path.name}: git {args[0]} failed: {result.stderr.strip()}')
     return result.stdout.strip()

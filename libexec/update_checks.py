@@ -9,7 +9,7 @@ import subprocess as sp
 import tempfile
 from urllib.parse import unquote, urlsplit
 
-from download_network import curl_command, environment
+from download_network import curl_command, environment, remote_git
 
 
 class Unknown(RuntimeError):
@@ -49,7 +49,10 @@ class Checker:
 
     def command(self, args, timeout=60):
         try:
-            result = sp.run(list(map(str,args)), capture_output=True, text=True, timeout=timeout, env=self.env)
+            if args[:2] == ['git', 'ls-remote']:
+                result = remote_git(args, env=self.env, timeout=timeout)
+            else:
+                result = sp.run(list(map(str,args)), capture_output=True, text=True, timeout=timeout, env=self.env)
         except (OSError, sp.TimeoutExpired) as error:
             raise Unknown('检查命令不可用或超时：' + type(error).__name__) from None
         if result.returncode:

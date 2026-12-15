@@ -3,7 +3,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess as sp
 import sys
+import time
 import urllib.request
 
 
@@ -37,3 +39,16 @@ def curl_command(root=None, *, partial=None):
     if partial is not None:
         command += ['--partial-path', partial]
     return [*command, '--']
+
+
+def remote_git(command, *, env=None, timeout=60):
+    """Retry only Git remote reads that failed during transport."""
+    transient = ('unexpected eof', 'connection reset', 'connection timed out',
+                 'could not resolve host', 'failed to connect', 'early eof',
+                 'tls connect error', 'gnutls_handshake() failed', 'http/2 stream')
+    for attempt in range(3):
+        result = sp.run(command, capture_output=True, text=True, env=env, timeout=timeout)
+        if not result.returncode or attempt == 2 or not any(
+                pattern in result.stderr.lower() for pattern in transient):
+            return result
+        time.sleep(attempt + 1)
