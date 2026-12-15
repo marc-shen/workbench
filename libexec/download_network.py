@@ -41,17 +41,21 @@ def curl_command(root=None, *, partial=None):
     return [*command, '--']
 
 
-def retry_transport(command, *, env=None, timeout=60, progress=False):
-    """Only for repeatable remote reads and staged Pixi operations."""
+def transport_error(stderr):
     transient = ('unexpected eof', 'connection reset', 'connection timed out',
                  'could not resolve host', 'failed to connect', 'early eof',
                  'tls connect error', 'gnutls_handshake() failed', 'http/2 stream',
                  'unexpected-eof', 'without sending tls close_notify', 'connection refused',
                  'connection closed before message completed', 'operation timed out')
+    error = stderr.lower()
+    return any(pattern in error for pattern in transient)
+
+
+def retry_transport(command, *, env=None, timeout=60, progress=False):
+    """Only for repeatable remote reads and staged Pixi operations."""
     for attempt in range(3):
         result = sp.run(command, capture_output=True, text=True, env=env, timeout=timeout)
-        error = result.stderr.lower()
-        if not result.returncode or attempt == 2 or not any(pattern in error for pattern in transient):
+        if not result.returncode or attempt == 2 or not transport_error(result.stderr):
             return result
         if progress:
             print(f'[RETRY] 网络传输中断，重试 {Path(command[0]).name} {command[1]}（{attempt+2}/3）', flush=True)

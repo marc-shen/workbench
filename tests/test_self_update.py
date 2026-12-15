@@ -24,7 +24,8 @@ class SelfUpdateTests(unittest.TestCase):
         for directory in ('bin', 'lib', 'catalog', 'commands/self-update'):
             shutil.copytree(SOURCE / directory, self.repo / directory, ignore=shutil.ignore_patterns('__pycache__'))
         (self.repo / 'libexec').mkdir()
-        shutil.copy2(SOURCE / 'libexec/self-update.py', self.repo / 'libexec/self-update.py')
+        for script in ('self-update.py', 'download_network.py'):
+            shutil.copy2(SOURCE / 'libexec' / script, self.repo / 'libexec' / script)
         (self.repo / '.gitignore').write_text('__pycache__/\n')
         (self.repo / 'payload').write_text('initial\n')
         self.git(self.repo, 'init', '-b', 'main')
@@ -147,6 +148,24 @@ class SelfUpdateTests(unittest.TestCase):
         result = self.cli('self-update')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Git 检出目录', result.stdout)
+
+    def test_retry_after_tls_eof_rechecks_for_new_local_changes(self):
+        expected = self.push_update()
+        shim = self.base / 'git'
+        shim.write_text('#!/bin/sh\n'
+                        'if [ "$3" = pull ] && [ ! -f "$2/.git/failed-once" ]; then\n'
+                        '  touch "$2/.git/failed-once" "$2/untracked"\n'
+                        '  echo "TLS connect error: unexpected EOF" >&2; exit 128\n'
+                        'fi\nexec "' + shutil.which('git') + '" "$@"\n')
+        shim.chmod(0o755)
+        from unittest.mock import patch
+        with patch.dict(os.environ, PATH=str(self.base) + os.pathsep + os.environ['PATH']):
+            result = self.cli('self-update')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('[RETRY]', result.stdout)
+        self.assertIn('未提交修改', result.stdout)
+        self.assertNotEqual(self.git(self.repo, 'rev-parse', 'HEAD'), expected)
+        self.assertTrue((self.repo / 'untracked').is_file())
 
     def test_unreachable_remote_keeps_checkout(self):
         before = self.git(self.repo, 'rev-parse', 'HEAD')

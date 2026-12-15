@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess as sp
 import sys
+import time
+from download_network import transport_error
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -14,7 +16,7 @@ def git(repo, *args):
     return result.stdout.strip()
 
 
-def update(repo):
+def checkout(repo):
     if not (repo / '.git').exists():
         raise RuntimeError('self-update 需要 Git 检出目录；当前为源码包，请使用 git clone 安装 Workbench。')
     if Path(git(repo, 'rev-parse', '--show-toplevel')).resolve() != repo.resolve():
@@ -33,13 +35,29 @@ def update(repo):
         upstream = git(repo, 'rev-parse', '--abbrev-ref', '@{upstream}')
     except RuntimeError as error:
         raise RuntimeError('当前分支未配置可用上游，请先用 git branch --set-upstream-to=<remote>/<branch> 配置。') from error
-    before = git(repo, 'rev-parse', 'HEAD')
+    return branch, upstream, git(repo, 'rev-parse', 'HEAD')
+
+
+def update(repo):
+    branch, upstream, before = checkout(repo)
     print('仓库：' + str(repo), flush=True)
     print(f'更新：{branch} ← {upstream}（仅快进）', flush=True)
     # Explicit flags override user pull.rebase/merge.autoStash preferences.
     # No reset, stash, rebase, or automatic merge commit is performed.
-    result = sp.run(['git', '-C', str(repo), 'pull', '--ff-only', '--no-rebase',
-                     '--no-autostash', '--no-recurse-submodules'])
+    for attempt in range(3):
+        if attempt:
+            print(f'[RETRY] Git 网络中断，重试拉取（{attempt+1}/3）', flush=True)
+            time.sleep(attempt)
+            # A pull may have partially succeeded, or a user may have edited
+            # the checkout while Git was waiting for the remote.
+            if checkout(repo) != (branch, upstream, before):
+                raise RuntimeError('拉取期间仓库状态发生变化，已停止重试。')
+        result = sp.run(['git', '-C', str(repo), 'pull', '--ff-only', '--no-rebase',
+                         '--no-autostash', '--no-recurse-submodules'], stderr=sp.PIPE, text=True)
+        if result.stderr:
+            print(result.stderr, end='', file=sys.stderr, flush=True)
+        if not result.returncode or not transport_error(result.stderr):
+            break
     if result.returncode:
         raise RuntimeError('拉取失败。请检查上方 Git 提示中的网络、认证或分支分叉问题；解决后重跑 wb self-update。')
     after = git(repo, 'rev-parse', 'HEAD')
