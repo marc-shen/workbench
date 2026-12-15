@@ -59,6 +59,23 @@ class DeploymentTests(unittest.TestCase):
         self.run_deploy('link', '--only', 'emacs')
         self.assertEqual((self.home/'.emacs.d/elpa/first-write').read_text(),'new installation')
 
+    @unittest.skipUnless(shutil.which('pixi'), 'requires Pixi')
+    def test_pixi_prompt_default_preserves_user_settings(self):
+        pixi = self.home / 'Software/bin/pixi'
+        pixi.parent.mkdir(parents=True)
+        pixi.symlink_to(shutil.which('pixi'))
+        self.env.update(PIXI_HOME=str(self.home / '.pixi'), XDG_CONFIG_HOME=str(self.home / '.config'))
+        self.env.pop('PIXI_CONFIG_FILE', None)
+        config = self.home / '.pixi/config.toml'
+        config.parent.mkdir()
+        config.write_text('default-channels = ["conda-forge"]\n')
+        self.run_deploy('link', '--only', 'shell')
+        self.assertIn('change-ps1 = false', config.read_text())
+        self.assertIn('conda-forge', config.read_text())
+        config.write_text('[shell]\nchange-ps1 = true\n')
+        self.run_deploy('link', '--only', 'shell')
+        self.assertIn('change-ps1 = true', config.read_text())
+
     def test_plan_has_no_side_effects(self):
         (self.home / '.zshrc').write_text('private local preference\n')
         self.run_deploy('plan')

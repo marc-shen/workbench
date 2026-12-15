@@ -6,6 +6,14 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'libexec'))
 spec=importlib.util.spec_from_file_location('software',Path(__file__).resolve().parents[1]/'libexec/software.py')
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 class InstallTests(unittest.TestCase):
+ def test_starship_sees_callers_pixi_workspace(self):
+  with tempfile.TemporaryDirectory() as t:
+   app=Path(t)
+   (app/'activate.sh').write_text('export PIXI_PROJECT_NAME=starship\n')
+   entry=s.wrapper(app,'starship',Path('/usr/bin/printenv'))
+   env=dict(os.environ,PIXI_PROJECT_NAME='EMPI_Fortran')
+   self.assertEqual(subprocess.check_output([entry,'PIXI_PROJECT_NAME'],env=env,text=True).strip(),'EMPI_Fortran')
+
  def test_pixi_retries_interrupted_locked_download_but_not_invalid_packages(self):
   command=['/example/bin/pixi','install','--locked']
   eof=subprocess.CompletedProcess(command,1,'','peer closed connection without sending TLS close_notify')

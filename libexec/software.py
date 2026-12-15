@@ -119,7 +119,8 @@ def activation(root,app):
 
 def wrapper(app,command,binary):
  dest=app/'launch'/command;dest.parent.mkdir(exist_ok=True)
- activate='' if command=='zsh' else '. '+shlex.quote(str(app/'activate.sh'))+'\n'
+ # Both must see the caller's environment, not their own Pixi installation.
+ activate='' if command in ('zsh','starship') else '. '+shlex.quote(str(app/'activate.sh'))+'\n'
  dest.write_text('#!/bin/bash\nset -e\n'+activate+'exec '+shlex.quote(str(binary))+' "$@"\n');dest.chmod(0o755)
  return dest
 

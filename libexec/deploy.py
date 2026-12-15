@@ -207,6 +207,19 @@ def mac_client():
 def helix_config():
     link(REPO / 'config/helix', HOME / '.config/helix')
 
+def pixi_prompt_default():
+    # Starship already shows the active Pixi workspace and environment.
+    pixi = ROOT / 'bin/pixi'
+    if not pixi.is_file() or not os.access(pixi, os.X_OK):
+        return
+    if DRY:
+        print('default Pixi shell.change-ps1 to false if unset')
+        return
+    config = json.loads(sp.check_output(
+        [pixi, 'config', 'list', '--global', '--json', 'shell.change-ps1'], text=True))
+    if 'change-ps1' not in config.get('shell', {}):
+        sp.run([pixi, 'config', 'set', '--global', 'shell.change-ps1', 'false'], check=True)
+
 def shell_config():
     link(REPO / 'config/shell/zshrc', ROOT / 'config/shell/zshrc')
     link(REPO / 'config/shell/env.sh', ROOT / 'config/shell/env.sh')
@@ -217,6 +230,7 @@ def shell_config():
         # macOS path_helper and brew shellenv run after .zshenv, including for
         # non-interactive login shells used by the native Emacs app launcher.
         block(HOME / '.zprofile', 'export SOFTWARE_HOME=' + shlex.quote(str(ROOT)) + '\n. ' + shlex.quote(str(REPO / 'config/shell/env.sh')))
+    pixi_prompt_default()
     link(REPO / 'config/starship/starship.toml', HOME / '.config/starship.toml')
     link(REPO / 'config/wezterm/wezterm.lua', HOME / '.wezterm.lua')
     # Retire only profile-owned links, including dangling links after a pull.
