@@ -1,9 +1,13 @@
 """Validated multi-subscription snapshots with ordered rules and isolated groups."""
 import copy
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import re
+import ssl
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,6 +43,22 @@ def validate_document(document, index):
         raise RuntimeError('First subscription must include Clash rules and proxy-groups')
 
 
+def fetch_subscription(url):
+    # Retry only transport failures. Parsing and validation happen once,
+    # and the caller redacts errors before they reach any logs.
+    for attempt in range(3):
+        request=urllib.request.Request(url,headers={'User-Agent':'clash.meta'})
+        try:
+            with urllib.request.urlopen(request,timeout=30) as reply:
+                return reply.read()
+        except (OSError, http.client.IncompleteRead) as error:
+            cause=getattr(error,'reason',error)
+            transient=isinstance(cause,(TimeoutError,ConnectionError,ssl.SSLEOFError,http.client.IncompleteRead))
+            if attempt==2 or not transient:
+                raise
+            time.sleep(attempt+1)
+
+
 def load(folder, refresh=False):
     import yaml
     source=folder/'subscription.url'
@@ -56,8 +76,7 @@ def load(folder, refresh=False):
         records=[]
         for index,url in enumerate(urls,1):
             try:
-                request=urllib.request.Request(url,headers={'User-Agent':'clash.meta'})
-                with urllib.request.urlopen(request,timeout=60) as reply:document=yaml.safe_load(reply.read())
+                document=yaml.safe_load(fetch_subscription(url))
             except Exception as error:
                 # Download/parser errors may embed credentials. Only report the ordinal/type.
                 raise RuntimeError(f'Subscription {index} fetch failed ({type(error).__name__}); old configuration retained') from None

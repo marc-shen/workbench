@@ -35,6 +35,24 @@ class SubscriptionTests(unittest.TestCase):
             subscriptions.urls_from_text('# comment\nfile:///private/credential')
         self.assertNotIn('/private/credential',str(error.exception))
 
+    def test_interrupted_download_retries_but_invalid_certificates_do_not(self):
+        import ssl
+        import urllib.error
+        url='https://one.invalid/private'
+        (self.folder/'subscription.url').write_text(url)
+        response=mock.MagicMock()
+        response.__enter__.return_value.read.return_value=json.dumps(self.base).encode()
+        with mock.patch.object(subscriptions.time,'sleep'), mock.patch.object(
+                subscriptions.urllib.request,'urlopen',side_effect=[
+                    urllib.error.URLError(ssl.SSLEOFError()),TimeoutError(),response,
+                    urllib.error.URLError(ssl.SSLCertVerificationError(url))]) as fetch:
+            self.assertEqual(subscriptions.load(self.folder,True),self.records[:1])
+            with self.assertRaisesRegex(RuntimeError,'Subscription 1') as error:
+                subscriptions.load(self.folder,True)
+            self.assertNotIn(url,str(error.exception))
+            self.assertEqual(fetch.call_count,4)
+            self.assertFalse((self.folder/subscriptions.CACHE).exists())
+
     def test_failed_second_download_keeps_active_files_and_hides_url(self):
         (self.folder/'subscription.url').write_text('\n'.join(r['url'] for r in self.records))
         (self.folder/'config.yaml').write_text('old configuration')
