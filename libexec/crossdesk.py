@@ -175,18 +175,31 @@ def desktop_quote(value):
     return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$').replace('%', '%%') + '"'
 
 
+def write_launcher(app, migrate=False):
+    binary = app / 'payload/usr/lib/crossdesk/crossdesk-bin'
+    launch = app / 'launch/crossdesk'
+    launch.parent.mkdir(exist_ok=True)
+    # Gamescope's virtual X11 display can report a DPI that makes the fixed
+    # connection window larger than the screen. Let Gamescope scale it once.
+    header = '#!/bin/sh\nset -e\n'
+    gamescope = ('if [ "${XDG_CURRENT_DESKTOP:-}" = gamescope ]; then\n'
+                 '    export WINIT_X11_SCALE_FACTOR="${WINIT_X11_SCALE_FACTOR:-1}"\n'
+                 'fi\n')
+    command = ('export LD_LIBRARY_PATH=' + shlex.quote(runtime_env(app)['LD_LIBRARY_PATH']) + '\n'
+               'exec ' + shlex.quote(str(binary)) + ' "$@"\n')
+    # Only migrate the previous generated script, preserving local edits.
+    if migrate and (not launch.is_file() or launch.read_bytes() != (header + command).encode()):
+        return
+    launch.write_text(header + gamescope + command)
+    launch.chmod(0o755)
+
+
 def portable(root, package, tag, expected):
     work, _ = resolve(root, 'crossdesk', RUNTIME)
     app = install_environment(root, 'crossdesk', tag + '-' + expected[:12], work)
     extract_deb(package, app / 'payload')
-    private = app / 'payload/usr/lib/crossdesk'
-    verify_linux(private, runtime_env(app))
-    launch = app / 'launch/crossdesk'
-    launch.parent.mkdir(exist_ok=True)
-    launch.write_text('#!/bin/sh\nset -e\n'
-                      'export LD_LIBRARY_PATH=' + shlex.quote(runtime_env(app)['LD_LIBRARY_PATH']) + '\n'
-                      'exec ' + shlex.quote(str(private / 'crossdesk-bin')) + ' "$@"\n')
-    launch.chmod(0o755)
+    verify_linux(app / 'payload/usr/lib/crossdesk', runtime_env(app))
+    write_launcher(app)
     return app
 
 
@@ -209,6 +222,8 @@ def install(root, host, update=False):
     except RuntimeError as error:
         print('[REPAIR] ' + str(error), flush=True)
         ready = False
+    if ready and host == 'steamdeck':
+        write_launcher((root / 'apps/crossdesk/current').resolve(), migrate=True)
     if ready and not update:
         print('[SKIP] CrossDesk 已安装；更新请运行 wb crossdesk update')
         return

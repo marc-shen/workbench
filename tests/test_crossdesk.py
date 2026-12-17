@@ -187,6 +187,31 @@ class CrossDeskTests(unittest.TestCase):
         self.assertIn('Exec="' + str(self.root / 'bin/crossdesk') + '"', desktop)
         self.assertTrue((self.root / 'bin/crossdesk').is_file())
 
+    def test_deck_install_migrates_stock_launcher_only_and_respects_scale_overrides(self):
+        app = self.root / 'apps/crossdesk/v1'
+        binary = app / 'payload/usr/lib/crossdesk/crossdesk-bin'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('#!/bin/sh\necho "${WINIT_X11_SCALE_FACTOR-unset}"\n')
+        binary.chmod(0o755)
+        (app.parent / 'current').symlink_to(app)
+        launch = app / 'launch/crossdesk'
+        launch.parent.mkdir()
+        launch.write_text(f"#!/bin/sh\nset -e\nexport LD_LIBRARY_PATH='{cd.runtime_env(app)['LD_LIBRARY_PATH']}'\n"
+                          f"""exec '{binary}' "$@"\n""")
+        launch.chmod(0o755)
+        with patch.object(cd, 'check', return_value=True), patch.object(cd, 'latest') as latest:
+            cd.install(self.root, 'steamdeck')
+            for desktop, override, expected in [('gamescope', None, '1'), ('KDE', None, 'unset'),
+                                                ('gamescope', '1.5', '1.5')]:
+                env = {'XDG_CURRENT_DESKTOP': desktop}
+                if override:
+                    env['WINIT_X11_SCALE_FACTOR'] = override
+                self.assertEqual(sp.check_output([launch], env=env, text=True).strip(), expected)
+            launch.write_text('# custom')
+            cd.install(self.root, 'steamdeck')
+            self.assertEqual(launch.read_text(), '# custom')
+            latest.assert_not_called()
+
     def test_missing_dynamic_library_is_an_error_even_if_ldd_exits_zero(self):
         with patch.object(cd.os, 'access', return_value=True), patch.object(cd.sp, 'run', return_value=sp.CompletedProcess([], 0, 'libexample.so => not found', '')):
             with self.assertRaisesRegex(RuntimeError, 'libexample'):

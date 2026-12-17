@@ -32,8 +32,12 @@ macOS 使用官方 PKG（验证签名与 Gatekeeper，复用终端 sudo 授权�
 用独立 Pixi 环境提供运行库，并创建应用菜单入口，不修改 SteamOS 只读系统。
 首次使用从应用菜单打开 CrossDesk，按系统提示授予屏幕录制、辅助功能等权限。
 
+Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/crossdesk`。
+启动器在 Gamescope 下默认设置 `WINIT_X11_SCALE_FACTOR=1`，避免连接窗口因自动缩放超出屏幕。
+已有安装可执行一次 `wb crossdesk install` 刷新原版启动器，再重新打开应用。桌面模式和手动设置的缩放值保持不变。
+
 ```sh
-wb crossdesk install  # 补齐缺失安装；已有可用安装直接跳过
+wb crossdesk install  # 补齐缺失安装，Steam Deck 同时检查旧版启动器
 wb crossdesk update   # 查询并安装官方最新正式版
 wb crossdesk check    # 本地安装检查；Linux 同时检查动态库
 wb crossdesk list     # 查看本机版本与安装位置，不联网
