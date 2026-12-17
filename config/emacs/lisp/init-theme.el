@@ -14,6 +14,10 @@
 
   (load-theme 'doom-monokai-classic t)
 
+  ;; Keep comments readable without competing with syntax highlighting.
+  (set-face-attribute 'font-lock-comment-face nil :foreground "#909187")
+  (set-face-attribute 'font-lock-doc-face nil :foreground "#96978C")
+
   ;; Configure Org only after Org itself is requested.
   (with-eval-after-load 'org
     (doom-themes-org-config))
