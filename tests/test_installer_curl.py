@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from unittest.mock import patch
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -24,6 +26,7 @@ class InstallerCurlTests(unittest.TestCase):
         self.statuses = []
         self.interruptions = []
         self.payload = PAYLOAD
+        self.slow = False
         test = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -45,6 +48,11 @@ class InstallerCurlTests(unittest.TestCase):
                     self.send_header('Content-Range', f'bytes {start}-{len(test.payload)-1}/{len(test.payload)}')
                 self.end_headers()
                 limit = test.interruptions.pop(0) if test.interruptions else 1024 if test.fail_transfer else None
+                if test.slow and requested:
+                    self.wfile.write(body[:4096])
+                    self.wfile.flush()
+                    time.sleep(.85)
+                    body = body[4096:]
                 self.wfile.write(body[:limit])
                 self.wfile.flush()
                 self.close_connection = True
@@ -62,6 +70,20 @@ class InstallerCurlTests(unittest.TestCase):
                                str(self.root / 'cache'), '-fsSL', *args, self.url],
                               env=dict(os.environ, PYTHONPATH=str(REPO / 'libexec'), NO_PROXY='127.0.0.1'),
                               capture_output=True, timeout=15)
+
+    def test_live_resume_reports_whole_size_not_remaining_response_length(self):
+        output = self.root/'asset.gz'
+        self.interruptions = [1024]
+        self.fail_transfer = False
+        self.slow = True
+        with patch.dict(os.environ, WORKBENCH_DOWNLOAD_PROGRESS='1'):
+            result = self.call('-o', str(output), attempts=2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output.read_bytes(), PAYLOAD)
+        self.assertEqual(result.stdout, b'')
+        self.assertEqual(self.requests, [None, 'bytes=1024-'])
+        self.assertIn(f'progress 5120/{len(PAYLOAD)} bytes'.encode(), result.stderr)
+        self.assertIn(f'complete {len(PAYLOAD)}/{len(PAYLOAD)} bytes'.encode(), result.stderr)
 
     def test_progress_survives_more_than_four_connections(self):
         output = self.root / 'asset.gz'

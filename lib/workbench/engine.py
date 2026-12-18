@@ -131,6 +131,12 @@ def step_label(step):
 
 
 def execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components):
+    count = sum(step['action'] == 'upgrade' for step in steps)
+    upgrading = bool(count)
+    compact = upgrading and env.get('WB_VERBOSE') != '1'
+    if compact:
+        console.heading(f'升级 {count} 项')
+    number = 0
     with sudo_session([step for step in steps if not step.get('deferred_reason')], platform, root):
         stamp = datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S-%f')
         directory = root / 'data/workbench/runs'
@@ -144,11 +150,11 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
             temporary.write_text(json.dumps(record, indent=2) + '\n')
             temporary.replace(receipt)
         save()
-        upgrading = any(step['action'] == 'upgrade' for step in steps)
         started_run = time.monotonic()
         if upgrading:
             env['HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK'] = '1'
-            console.print(console.style(f'  日志  {log}', 'dim'))
+            if not compact:
+                console.print(console.style(f'  日志  {log}', 'dim'))
         else:
             console.table([('安装日志', log)])
         if deferred:
@@ -158,11 +164,18 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
             with log.open('w') as stream:
                 log.chmod(0o600)
                 for index, step in enumerate(steps, 1):
+                    activity = None
                     if upgrading:
                         verb = {'upgrade': '升级', 'install': '准备依赖', 'apply': '部署', 'check': '验证'}.get(
                             step['action'], step['action'])
                         label = step_label(step)
-                        console.heading(f'{verb} {label}  ' + console.style(f'[{index}/{len(steps)}]', 'dim'))
+                        if step['action'] == 'upgrade':
+                            number += 1
+                        activity = f'{verb} {label}'
+                        if step['action'] == 'upgrade':
+                            activity = f'[{number}/{count}] ' + activity
+                        if not compact:
+                            console.heading(f'{verb} {label}  ' + console.style(f'[{index}/{len(steps)}]', 'dim'))
                     else:
                         console.status(f'{index}/{len(steps)}', step['component'] + ' ' + step['action'], 'key')
                     # Do not store arbitrary arguments: they may contain private URLs/tokens.
@@ -177,14 +190,28 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                         stream.write('[DEFER] ' + message + '\n'); stream.flush()
                         continue
                     started = time.monotonic()
-                    code = stream_command(step['command'], env=env, log=stream,
-                                          label=step['component'] + ' ' + step['action'])
+                    if upgrading:
+                        stream.write(f"[STEP {index}/{len(steps)}] {label} {step['action']}\n")
+                        stream.flush()
+                    try:
+                        code = stream_command(step['command'], env=env, log=stream,
+                                              label=step['component'] + ' ' + step['action'],
+                                              compact=compact and step['component'] != 'self-upgrade',
+                                              activity=activity)
+                    except BaseException as error:
+                        stream.write(f'\n[INTERRUPTED] {type(error).__name__} elapsed={time.monotonic()-started:.2f}s\n')
+                        raise
                     duration = time.monotonic() - started
+                    if upgrading:
+                        stream.write(f'[EXIT] {label} code={code} elapsed={duration:.2f}s\n')
+                        stream.flush()
                     progress.update(returncode=code, status='ok' if code == 0 else 'pending' if code == 2 else 'failed',
                                     elapsed_seconds=round(duration, 2))
                     save()
                     if upgrading and not code:
-                        console.print(console.style('  ✔ ', 'ok') + label + console.style('  ' + elapsed(duration), 'dim'))
+                        if not compact or step['action'] == 'upgrade':
+                            timing = elapsed(duration) if duration >= 1 else '<1秒'
+                            console.print(console.style('  ✔ ', 'ok') + label + console.style('  ' + timing, 'dim'))
                     else:
                         console.status('OK' if code == 0 else 'PENDING' if code == 2 else 'FAIL',
                                        step['component'] + ' ' + step['action'] + f'（{elapsed(duration)}）',
@@ -205,8 +232,11 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                 console.table([('运行记录', receipt)])
                 return 2
             record['status'] = 'ok'; save()
+            if compact:
+                verified = '，验证通过' if any(s['action'] == 'check' for s in steps) else ''
+                console.heading(f'完成 {count} 项{verified}  ·  {elapsed(time.monotonic() - started_run)}')
+                return 0
             if upgrading:
-                count = sum(step['action'] == 'upgrade' for step in steps)
                 console.heading('升级完成')
                 console.print(f'  已处理 {count} 项，共 {len(steps)} 步，用时 {elapsed(time.monotonic() - started_run)}')
             else:

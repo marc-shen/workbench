@@ -53,7 +53,8 @@ def sudo_session(steps, platform, root=None):
     if platform == 'macos' and not interactive:
         yield
         return
-    Console().print('管理员验证：在开始执行前验证 sudo 授权；如有密码提示请在当前终端输入，已有有效授权可能无需再次输入。本次任务期间自动维持授权。')
+    if not any(step['action'] == 'upgrade' for step in steps) or os.environ.get('WB_VERBOSE') == '1':
+        Console().print('管理员验证：在开始执行前验证 sudo 授权；如有密码提示请在当前终端输入，已有有效授权可能无需再次输入。本次任务期间自动维持授权。')
     # sudo reads the password from the terminal. Never pipe, capture or store it.
     if subprocess.run(['/usr/bin/sudo', *([] if interactive else ['-n']), '-v']).returncode:
         raise RuntimeError('管理员验证失败，安装尚未开始。请在 Deck 本机终端运行该命令以输入密码。'

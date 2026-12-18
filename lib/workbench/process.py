@@ -15,8 +15,13 @@ def elapsed(seconds):
     return f'{seconds // 60}分{seconds % 60:02d}秒' if seconds >= 60 else f'{seconds}秒'
 
 
-def stream_command(command, *, label, env=None, log=None, heartbeat=15):
+def stream_command(command, *, label, env=None, log=None, heartbeat=15, compact=False, activity=None):
     console = Console()
+    renderer = None
+    if compact:
+        from .upgrade_output import UpgradeOutput
+        renderer = UpgradeOutput(console, activity or label)
+        env = dict(os.environ if env is None else env, WORKBENCH_DOWNLOAD_PROGRESS='1')
     started = last_output = time.monotonic()
     decoder = codecs.getincrementaldecoder(locale.getpreferredencoding(False))(errors='replace')
     pending = ''
@@ -31,14 +36,18 @@ def stream_command(command, *, label, env=None, log=None, heartbeat=15):
         if partial:
             pending = value[partial.start():]
             value = value[:partial.start()]
-        if not value:
+        if not value and not final:
             return
         plain = ANSI.sub('', value)
-        print(value if console.color else plain, end='', flush=True)
-        at_line_start = value.endswith(('\n', '\r'))
+        if value:
+            at_line_start = value.endswith(('\n', '\r'))
         if log is not None:
             log.write(plain.replace('\r\n', '\n').replace('\r', '\n'))
             log.flush()
+        if renderer:
+            renderer.feed(plain, final)
+        elif value:
+            print(value if console.color else plain, end='', flush=True)
 
     with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT) as process:
@@ -58,14 +67,21 @@ def stream_command(command, *, label, env=None, log=None, heartbeat=15):
                             selector.unregister(key.fileobj)
                             emit(decoder.decode(b'', final=True), final=True)
                     now = time.monotonic()
+                    if renderer:
+                        renderer.tick(now)
                     if now - last_output >= heartbeat and process.poll() is None:
                         emit(('' if at_line_start else '\n') +
                              f'[WAIT] {label}：已运行 {elapsed(now - started)}，等待安装器输出…\n')
                         last_output = now
             if not at_line_start:
                 emit('\n')
-            return process.wait()
+            code = process.wait()
+            if renderer:
+                renderer.finish(code)
+            return code
         finally:
+            if renderer:
+                renderer.clear()
             if process.poll() is None:
                 process.terminate()
                 try:

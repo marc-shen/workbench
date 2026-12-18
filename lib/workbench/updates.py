@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -117,17 +118,23 @@ def inspect_items(items, components, repo, root, platform, *, checker=None, prog
     results={}
     console=Console(sys.stderr)
     live = progress and sys.stderr.isatty() and os.environ.get('TERM') != 'dumb'
-    if progress:
+    verbose = os.environ.get('WB_VERBOSE') == '1'
+    def counter():
+        if live:
+            print(f'\r  检查更新  {len(results)}/{len(items)}', end='', file=sys.stderr, flush=True)
+    if progress and verbose:
         console.heading(f'正在检查 {len(items)} 项更新')
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        pending = [pool.submit(inspect, item) for item in items]
-        for future in as_completed(pending):
-            result = future.result()
-            results[result['id']] = result
-            if live:
-                print(f'\r  {len(results)}/{len(items)}  {result["id"]}\033[K', end='', file=sys.stderr, flush=True)
-    if live:
-        print('\r\033[K', end='', file=sys.stderr, flush=True)
+    counter()
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            pending = [pool.submit(inspect, item) for item in items]
+            for future in as_completed(pending):
+                result = future.result()
+                results[result['id']] = result
+                counter()
+    finally:
+        if live:
+            print('\r' + ' ' * (14 + 2 * len(str(len(items)))) + '\r', end='', file=sys.stderr, flush=True)
     return [results[item['id']] for item in items]
 
 
@@ -167,12 +174,44 @@ def detail(row):
     return '  '.join(part for part in (short(current) if current != '-' else '', LABELS[status]) if part)
 
 
+def brief_detail(row):
+    text = detail(row)
+    if match := re.fullmatch(r'(\d+) 个软件包/依赖(?:构建有变化|有更新)', text):
+        return f'{match[1]} 项依赖变化'
+    if row['id'] == 'emacs:packages' and (match := re.search(r'(\d+) 个扩展可升级', text)):
+        return f'{match[1]} 个扩展（本地 ELPA 索引）'
+    return text
+
+
+def show_changes(console, report):
+    rows = report['items']
+    chosen = [r for r in rows if not r.get('separate') and r['status'] in SELECTED]
+    separate = [r for r in rows if r.get('separate') and r['status'] in SELECTED]
+    unknown = [r for r in rows if r['status'] in UNRESOLVED]
+    if not (chosen or separate or unknown):
+        console.heading(f'已检查 {len(rows)} 项，无需升级')
+        return
+    title = '可升级或补装' if any(r['status'] == 'missing' for r in chosen) else '可升级'
+    for heading, group in ((title, chosen), ('单独升级', separate), ('需要确认', unknown)):
+        if not group:
+            continue
+        suffix = ''
+        if group is chosen:
+            default = profile_name([], report['platform'])
+            profile = '' if report['profile'] == default else ' ' + report['profile']
+            suffix = console.style('  wb system upgrade' + profile, 'dim')
+        console.heading(f'{heading} ({len(group)})' + suffix)
+        console.table([(r['id'], brief_detail(r)) for r in group], versions=True)
+
+
 def show(report, *, as_json=False):
     if as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return
     console = Console()
     system = 'profile' in report
+    if system and os.environ.get('WB_VERBOSE') != '1':
+        return show_changes(console, report)
     rows = report['items']
     regular = [r for r in rows if not r.get('separate')]
     chosen = [r for r in regular if r['status'] in SELECTED]
@@ -310,8 +349,9 @@ def run(action, args, components, repo, root, platform, *, plan_only=False, as_j
         if pending:
             console.print('  部分项目仍需手动检查。')
         return 2 if pending and not plan_only else 0
-    console.heading(('升级预览' if plan_only else '即将升级或补装') + f' ({len(chosen)})')
-    console.table([(r['id'], detail(r)) for r in chosen], versions=True)
+    if plan_only or os.environ.get('WB_VERBOSE') == '1':
+        console.heading(('升级预览' if plan_only else '即将升级或补装') + f' ({len(chosen)})')
+        console.table([(r['id'], detail(r)) for r in chosen], versions=True)
     if plan_only:
         for action, title in [('install', '准备依赖'), ('check', '升级后验证')]:
             group = [engine.step_label(step) for step in steps if step['action'] == action]

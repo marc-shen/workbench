@@ -31,6 +31,37 @@ def output_argument(args):
     return remaining, output
 
 
+def download_total(headers, offset):
+    """Read the final response only. A resumed Content-Length is just the remainder."""
+    try:
+        responses = re.split(r'^HTTP/\S+ ', headers.read_text(errors='replace'), flags=re.M)
+    except FileNotFoundError:
+        return None
+    if len(responses) < 2 or '\n\n' not in responses[-1]:
+        return None
+    response = responses[-1].split('\n\n', 1)[0]
+    if re.search(r'^Transfer-Encoding:|^Content-Encoding:', response, re.I | re.M):
+        return None
+    if response.startswith('206'):
+        match = re.search(r'^Content-Range:\s*bytes (\d+)-\d+/(\d+)$', response, re.I | re.M)
+        if match and int(match[1]) == offset:
+            return int(match[2])
+    elif response.startswith('200') and not offset:
+        match = re.search(r'^Content-Length:\s*(\d+)$', response, re.I | re.M)
+        if match:
+            return int(match[1])
+    return None
+
+
+def report_progress(event, stage, headers, offset, start):
+    size = stage.stat().st_size if stage.exists() else 0
+    seconds = max(time.monotonic() - start, .001)
+    total = size if event == 'complete' else download_total(headers, offset)
+    speed = max(0, size - offset) / seconds
+    print(f'[DOWNLOAD] {event} {size}/{total or "?"} bytes, {speed:.0f} B/s, {seconds:.1f}s',
+          file=sys.stderr, flush=True)
+
+
 def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
     # Do not retry mutating requests or reinterpret unusual curl invocations.
     urls = [a for a in args if a.startswith(('https://', 'http://'))]
@@ -50,6 +81,7 @@ def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
     if attempts is None:
         attempts = 16 if resumable else 4
     stalls = 0
+    progress = to_file and os.environ.get('WORKBENCH_DOWNLOAD_PROGRESS') == '1'
     cache = Path(cache)
     if resumable:
         cache.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -70,6 +102,8 @@ def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
                 headers = Path(temp) / 'headers'
                 headers.unlink(missing_ok=True)
                 command = [curl, *defaults, *remaining, '--retry', '0', '--dump-header', str(headers)]
+                if progress:
+                    command += ['--silent', '--show-error']
                 if to_file:
                     command += ['--output', str(stage)]
                     if offset:
@@ -86,10 +120,12 @@ def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
                     try:
                         while True:
                             try:
-                                code = process.wait(timeout=5)
+                                code = process.wait(timeout=.4 if progress else 5)
                                 break
                             except sp.TimeoutExpired:
-                                if to_file:
+                                if progress:
+                                    report_progress('progress', stage, headers, offset, start)
+                                elif to_file:
                                     size = stage.stat().st_size if stage.exists() else 0
                                     elapsed = time.monotonic() - start
                                     print(f'[DOWNLOAD] {size / 1048576:.1f} MiB, '
@@ -125,6 +161,8 @@ def transfer(curl, cache, args, *, attempts=None, pause=1, partial_path=None):
                                     stage.unlink()
                                 finally:
                                     Path(candidate).unlink(missing_ok=True)
+                            if progress:
+                                report_progress('complete', destination, headers, offset, start)
                         stdout.seek(0)
                         shutil.copyfileobj(stdout, sys.stdout.buffer)
                         sys.stdout.buffer.flush()

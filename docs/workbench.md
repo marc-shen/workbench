@@ -35,6 +35,19 @@
 终端自动配色；NO_COLOR、TERM=dumb、管道和重定向禁用配色。JSON 与补全输出始终无颜色。
 执行用 `[1/3]`、`[OK]`、`[PENDING]`、`[FAIL]` 表示进度和结果，安装日志移除 ANSI 颜色码。
 
+默认情况下，`wb system update` 只列出可升级、需要补装或需要确认的项目。整机升级会跳过“单独升级”里的项目。用 `WB_VERBOSE=1 wb system update` 查看单项升级命令和完整统计，或用 `wb system update --json` 查看所有项目的结构化结果。
+
+`wb system upgrade` 每个升级目标保留一行结果。依赖准备、等待、重试和验证进度在当前行刷新。内置下载器只在能确定总大小时显示百分比。安装器的依赖列表、证书链和逐步输出写入日志。授权、警告和错误仍会显示。
+
+日志位于 `~/Software/logs/workbench-*.log`，保留安装器输出的命令、下载进度、续传记录、错误和步骤退出码。升级失败时会显示日志路径。需要在终端查看全部步骤和原始输出时，可用 `WB_VERBOSE=1 wb system upgrade`。
+
+彩色终端可选用 Rich 绘制进度条。没有 Rich 时自动使用标准库，离线启动和补全不受影响。要在另一台机器上启用 Rich，可在准备好托管 Python 后运行以下命令。
+
+```sh
+~/Software/bin/uv pip install --python ~/Software/bin/python3 \
+  --target ~/Software/data/workbench/terminal --only-binary :all: rich==14.3.4
+```
+
 ```sh
 workbench --help
 workbench fd upgrade --plan

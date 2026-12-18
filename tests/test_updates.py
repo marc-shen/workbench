@@ -182,9 +182,34 @@ class UpdateWorkflowTests(unittest.TestCase):
             self.assertEqual(updates.run('upgrade',[],self.components,REPO,self.root,'steamdeck'),0)
         execute.assert_not_called()
         self.assertIn('==> 单独升级',output.getvalue())
-        for name in ('codex', 'claude-code', 'opencode', 'ai-agent'):
-            self.assertIn(f'wb {name} upgrade',output.getvalue())
+        for name in ('codex', 'claude-code', 'opencode', 'tailscale'):
+            self.assertIn(name,output.getvalue())
+        self.assertIn('需要确认',output.getvalue())
         self.assertNotIn('wb system upgrade',output.getvalue())
+        with patch.dict(os.environ, WB_VERBOSE='1'), contextlib.redirect_stdout(io.StringIO()) as verbose:
+            updates.show(report)
+        for name in ('codex', 'claude-code', 'opencode', 'ai-agent'):
+            self.assertIn(f'wb {name} upgrade',verbose.getvalue())
+
+    def test_default_system_output_only_lists_changes_and_unresolved_items(self):
+        report = self.report({'ruff':'update','codex':'update','emacs:packages':'update','node':'unknown'})
+        packages = next(row for row in report['items'] if row['id'] == 'emacs:packages')
+        packages.update(current='本地 ELPA 索引',latest='本地 ELPA 索引',
+                        reason='本地 ELPA 索引有 14 个扩展可升级，不含 Git 扩展')
+        with patch.dict(os.environ, WB_VERBOSE='0'), contextlib.redirect_stdout(io.StringIO()) as out:
+            updates.show(report)
+        for needle in ('可升级 (1)', 'wb system upgrade', 'ruff', '需要确认 (1)', 'node', '单独升级 (2)',
+                       'codex', '14 个扩展', 'ELPA'):
+            self.assertIn(needle, out.getvalue())
+        for noise in ('claude-code', 'emacs:runtime','tailscale','wb codex upgrade','检查完成','仅检查'):
+            self.assertNotIn(noise, out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            updates.show(report, as_json=True)
+        self.assertEqual(json.loads(out.getvalue()), report)
+        with patch.dict(os.environ, WB_VERBOSE='0'), contextlib.redirect_stdout(io.StringIO()) as out:
+            updates.show(self.report())
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        self.assertIn('无需升级',out.getvalue())
 
     def test_new_agent_member_automatically_stays_out_of_both_system_upgrade_paths(self):
         self.components['ai-agent']['members'].append('ollama')
