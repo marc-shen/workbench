@@ -51,6 +51,12 @@ def discover(repo, root):
                 raise RuntimeError('entrypoint must be an argv array: ' + str(path))
             if not isinstance(spec.get('platforms'), list) or not spec['platforms']:
                 raise RuntimeError('platforms required: ' + str(path))
+            # Older extensions used update for installation. Only an explicit
+            # upgrade may invoke that legacy entry point.
+            if directory == root / 'extensions' and 'update' in actions and 'upgrade' not in actions:
+                actions['upgrade'] = actions['update']
+                actions['update'] = dict(description='只检查更新，不执行旧版安装器')
+                spec['_legacy_upgrade'] = True
             spec['_directory'] = path.parent
             components[name] = spec
     for name, spec in components.items():

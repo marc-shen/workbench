@@ -33,9 +33,12 @@ description = "部署当前工作树；--config-only 跳过依赖安装"
 --config-only = "仅部署配置，跳过依赖安装和 LSP 探测"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "Git 快进拉取并部署"
 
-[actions.update.options]
+[actions.upgrade.options]
 "--only <scope>" = "范围：all|shell|emacs|helix|network（默认 all）"
 --config-only = "仅部署配置，跳过依赖安装和 LSP 探测"
 

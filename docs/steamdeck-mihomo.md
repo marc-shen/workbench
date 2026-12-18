@@ -60,28 +60,28 @@ DNS 模式、启用状态与默认解析器列表，注明来源并保持只读�
 
 ```sh
 # 下载订阅、校验并应用变化；没有变化时不重启：
-workbench mihomo update subscription
+workbench mihomo upgrade subscription
 workbench system check steamdeck
 ```
 
 更新操作拆分为三个目标：
 
 ```sh
-wb mihomo update subscription  # 仅订阅和配置
-wb mihomo update core          # 仅内核；设置 capabilities，运行中的服务会重启
-wb mihomo update ui            # 仅 MetaCubeXD；刷新网页生效
+wb mihomo upgrade subscription  # 仅订阅和配置
+wb mihomo upgrade core          # 仅内核；设置 capabilities，运行中的服务会重启
+wb mihomo upgrade ui            # 仅 MetaCubeXD；刷新网页生效
 ```
 
 不带目标只显示用法。内核、界面更新到仓库清单固定并校验 SHA256 的版本，不追踪上游 latest；
 界面更新会应用 DNS 兼容层，不兼容时保留旧版。内核启用失败会恢复旧指向并重启旧服务。
-网页内的“更新控制面板”会提示执行 `wb mihomo update ui`，避免内核直接下载上游界面覆盖 DNS 兼容补丁。
+网页内的“更新控制面板”会提示执行 `wb mihomo upgrade ui`，避免内核直接下载上游界面覆盖 DNS 兼容补丁。
 前端更新后出现 `fake-ip`、空 DNS 列表或页面资源损坏，可运行 `wb mihomo fix`。
 命令对照校验过的仓库固定版本检查网页与 DNS 配置快照，验证修复候选后切换，旧目录保留。
 健康界面仅更新缓存修复标记；执行后刷新页面，必要时按 `Ctrl+Shift+R`。
 有经过校验的下载缓存时可离线修复；失败时保留当前界面。
 此命令仅修复网页兼容层，不修改订阅、内核、节点选择或 DNS 设置，不重启服务，也不需要 sudo。
 
-`wb mihomo fix` 和 `wb mihomo update ui` 在 macOS、Steam Deck、Fedora、Ubuntu、Debian
+`wb mihomo fix` 和 `wb mihomo upgrade ui` 在 macOS、Steam Deck、Fedora、Ubuntu、Debian
 使用同一个网页维护入口。已有配置的 `external-ui` 须指向 `Software/apps/metacubexd/current`；
 命令会校验并恢复固定版本、DNS 显示补丁、网页更新保护及浏览器缓存标记。
 仅同步 Workbench 源码不会改动已安装的面板，旧安装同步后需执行一次 `wb mihomo fix`。
@@ -102,7 +102,7 @@ Mihomo 混合端口（direct 模式除外）。安装过程中的 curl 下载有
 安装包每次尝试最多 5 分钟，连续 30 秒低于 1 KiB/s 会中止重试，最多 4 次；
 版本 JSON 每次最多 45 秒。支持 Range 的压缩包（包括 `.tar.zst`、`.tgz`）和 AppImage
 使用目标文件旁的 `.download` 文件续传，完整下载后才替换目标文件，随后由安装器校验 SHA256。
-`update core` 需在本机 Konsole 执行管理员授权；原本停止的服务保持停止。
+`upgrade core` 需在本机 Konsole 执行管理员授权；原本停止的服务保持停止。
 
 ## 每日订阅更新
 
@@ -119,13 +119,13 @@ Mihomo 混合端口（direct 模式除外）。安装过程中的 curl 下载有
 # 下次执行时间
 workbench mihomo status
 # 手动执行一次相同的自动更新流程
-workbench mihomo update subscription
+workbench mihomo upgrade subscription
 # 查看后台和订阅更新日志（更新任务不输出订阅链接）
 workbench mihomo logs
 ```
 
 Mihomo 是默认且唯一代理后端。新机器需先执行 `workbench mihomo install` / `workbench mihomo apply` 完成配置。
-`update core` 会为新内核设置所需 capabilities；手动更换二进制后需另行执行 `workbench mihomo apply`。
+`upgrade core` 会为新内核设置所需 capabilities；手动更换二进制后需另行执行 `workbench mihomo apply`。
 SteamOS 保持只读；防火墙及专用授权文件由 `/etc/atomic-update.conf.d` 保留。
 Tailscale 的登录和 exit node 偏好保留。
 
@@ -251,7 +251,7 @@ Workbench 的 `mihomo_health.py` 只补充全体失效后的暂停与恢复：
 
 `~/Software/config/mihomo/subscription.url` 支持每行一个订阅 URL，第一行有效 URL 提供主规则，
 后续完整来源同时导入节点、策略组和规则（仅节点 YAML 也可用）。空行、整行 `#` 注释和重复 URL 会被忽略。
-运行 `workbench mihomo update subscription` 统一更新；网页的提供者更新只重载本地快照。
+运行 `workbench mihomo upgrade subscription` 统一更新；网页的提供者更新只重载本地快照。
 主订阅的 Steam / 游戏地区回退范围不会因为新增订阅而扩大。
 
 规则按 URL 顺序匹配，各源内部顺序不变；仅保留第一源最后的 MATCH 作为总兜底。

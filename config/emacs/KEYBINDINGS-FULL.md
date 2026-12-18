@@ -81,12 +81,12 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 `C-c` 加单个字母是留给用户的保留区。以下字母目前未被本配置用作全局键；
 具体模式可能另有局部绑定，使用前以 `C-h k` 核对：
 
-- 小写：`C-c d`、`C-c f`、`C-c k`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
+- 小写：`C-c b`、`C-c d`、`C-c f`、`C-c k`、`C-c q`、`C-c t`、`C-c u`、`C-c w`、`C-c x`、`C-c y`、`C-c z`
 - 大写：`C-c B`、`C-c C`、`C-c D`、`C-c E`、`C-c F`、`C-c G`、`C-c H`、`C-c I`、`C-c J`、`C-c K`、`C-c L`、`C-c M`、`C-c N`、`C-c O`、`C-c P`、`C-c Q`、`C-c R`、`C-c S`、`C-c T`、`C-c U`、`C-c W`、`C-c X`、`C-c Y`
 
 ## 目录
 
-- [全局键位](#全局键位)（781 条）
+- [全局键位](#全局键位)（778 条）
 - [窗口移动（Windmove）](#窗口移动windmove)（4 条）
 - [Which-key 翻页](#which-key-翻页)（4 条）
 - [未提交改动（diff-hl）](#未提交改动diff-hl)（7 条）
@@ -118,7 +118,6 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 - [项目树（Treemacs）](#项目树treemacs)（87 条）
 - [PDF 阅读](#pdf-阅读)（77 条）
 - [智能体会话（agent-shell）](#智能体会话agent-shell)（44 条）
-- [浏览器（embr）](#浏览器embr)（132 条）
 - [多光标](#多光标)（6 条）
 - [代码模板（YASnippet）](#代码模板yasnippet)（3 条）
 - [帮助页面（Helpful）](#帮助页面helpful)（6 条）
@@ -515,9 +514,6 @@ Org 为此另外提供了 `C-c <left>`、`C-c <right>`、`C-c <up>`、`C-c <down
 | `C-c r` | `revert-buffer` | 丢弃修改，从磁盘重新加载文件 |
 | `C-c V` | `vterm-other-window` | 在另一窗口打开 vterm 终端 |
 | `C-c v` | `vterm` | 在当前窗口打开 vterm 终端 |
-| `C-c b ?` | `embr-info` | 查看 embr 的安装诊断信息 |
-| `C-c b b` | `my-browser-open` | 打开 embr 浏览器并提示输入网址 |
-| `C-c b i` | `embr-browse-incognito` | 用隐身会话打开网址 |
 | `C-c e a` | `mc/mark-all-like-this` | 标记全文中所有与选区相同的地方 |
 | `C-c e l` | `mc/edit-lines` | 给选中区域的每一行加一个光标 |
 | `C-c e n` | `mc/skip-to-next-like-this` | 跳过当前处，标记下一处 |
@@ -2688,143 +2684,6 @@ LaTeX 模式继承这一层，上一节列出的是 LaTeX 特有的部分。
 | `C-c M-s` | `comint-next-matching-input-from-input` | 按当前输入向后搜索历史 |
 | `C-c RET` | `comint-copy-old-input` | 把光标处的旧输入复制到提示符后 |
 | `C-c SPC` | `comint-accumulate` | 把当前行暂存，与后续行一起发送 |
-
-## 浏览器（embr）
-
-| 快捷键 | 命令 | 说明 |
-| --- | --- | --- |
-| `!` | `embr-self-insert` | 把按键转发给浏览器 |
-| `"` | `embr-self-insert` | 把按键转发给浏览器 |
-| `#` | `embr-self-insert` | 把按键转发给浏览器 |
-| `$` | `embr-self-insert` | 把按键转发给浏览器 |
-| `%` | `embr-self-insert` | 把按键转发给浏览器 |
-| `&` | `embr-play-external` | 用外部程序打开当前页面地址 |
-| `'` | `embr-self-insert` | 把按键转发给浏览器 |
-| `(` | `embr-self-insert` | 把按键转发给浏览器 |
-| `)` | `embr-self-insert` | 把按键转发给浏览器 |
-| `*` | `embr-self-insert` | 把按键转发给浏览器 |
-| `+` | `embr-self-insert` | 把按键转发给浏览器 |
-| `,` | `embr-self-insert` | 把按键转发给浏览器 |
-| `-` | `embr-self-insert` | 把按键转发给浏览器 |
-| `.` | `embr-self-insert` | 把按键转发给浏览器 |
-| `/` | `embr-self-insert` | 把按键转发给浏览器 |
-| `0` | `embr-self-insert` | 把按键转发给浏览器 |
-| `1` | `embr-self-insert` | 把按键转发给浏览器 |
-| `2` | `embr-self-insert` | 把按键转发给浏览器 |
-| `3` | `embr-self-insert` | 把按键转发给浏览器 |
-| `4` | `embr-self-insert` | 把按键转发给浏览器 |
-| `5` | `embr-self-insert` | 把按键转发给浏览器 |
-| `6` | `embr-self-insert` | 把按键转发给浏览器 |
-| `7` | `embr-self-insert` | 把按键转发给浏览器 |
-| `8` | `embr-self-insert` | 把按键转发给浏览器 |
-| `9` | `embr-self-insert` | 把按键转发给浏览器 |
-| `:` | `embr-self-insert` | 把按键转发给浏览器 |
-| `;` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<backspace>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<backtab>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<delete>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<down>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<end>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<escape>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<f5>` | `embr-refresh` | 刷新当前页面 |
-| `<home>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<left>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<next>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<prior>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<return>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<right>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<tab>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `<up>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `=` | `embr-self-insert` | 把按键转发给浏览器 |
-| `>` | `embr-self-insert` | 把按键转发给浏览器 |
-| `?` | `embr-self-insert` | 把按键转发给浏览器 |
-| `@` | `embr-self-insert` | 把按键转发给浏览器 |
-| `[` | `embr-self-insert` | 把按键转发给浏览器 |
-| `\` | `embr-self-insert` | 把按键转发给浏览器 |
-| `]` | `embr-self-insert` | 把按键转发给浏览器 |
-| `^` | `embr-self-insert` | 把按键转发给浏览器 |
-| `_` | `embr-self-insert` | 把按键转发给浏览器 |
-| ``` | `embr-self-insert` | 把按键转发给浏览器 |
-| `A` | `embr-self-insert` | 把按键转发给浏览器 |
-| `a` | `embr-self-insert` | 把按键转发给浏览器 |
-| `B` | `embr-self-insert` | 把按键转发给浏览器 |
-| `b` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C` | `embr-self-insert` | 把按键转发给浏览器 |
-| `c` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C--` | `embr-zoom-out` | 页面缩小 |
-| `C-0` | `embr-zoom-reset` | 页面缩放恢复 100% |
-| `C-=` | `embr-zoom-in` | 页面放大 |
-| `C-a` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-b` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-d` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-e` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-f` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-n` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-p` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-r` | `embr-isearch-backward` | 在页面中反向搜索 |
-| `C-s` | `embr-isearch-forward` | 在页面中正向搜索 |
-| `C-v` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-y` | `embr-paste` | 把剪切环内容粘贴到浏览器 |
-| `D` | `embr-self-insert` | 把按键转发给浏览器 |
-| `d` | `embr-self-insert` | 把按键转发给浏览器 |
-| `E` | `embr-self-insert` | 把按键转发给浏览器 |
-| `e` | `embr-self-insert` | 把按键转发给浏览器 |
-| `F` | `embr-self-insert` | 把按键转发给浏览器 |
-| `f` | `embr-self-insert` | 把按键转发给浏览器 |
-| `G` | `embr-self-insert` | 把按键转发给浏览器 |
-| `g` | `embr-self-insert` | 把按键转发给浏览器 |
-| `H` | `embr-self-insert` | 把按键转发给浏览器 |
-| `h` | `embr-self-insert` | 把按键转发给浏览器 |
-| `I` | `embr-self-insert` | 把按键转发给浏览器 |
-| `i` | `embr-self-insert` | 把按键转发给浏览器 |
-| `J` | `embr-self-insert` | 把按键转发给浏览器 |
-| `j` | `embr-self-insert` | 把按键转发给浏览器 |
-| `K` | `embr-self-insert` | 把按键转发给浏览器 |
-| `k` | `embr-self-insert` | 把按键转发给浏览器 |
-| `L` | `embr-self-insert` | 把按键转发给浏览器 |
-| `l` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M` | `embr-self-insert` | 把按键转发给浏览器 |
-| `m` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M-<` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M->` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M-b` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M-f` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M-v` | `embr-self-insert` | 把按键转发给浏览器 |
-| `M-w` | `embr-copy` | 把浏览器中选中的内容复制到剪切环 |
-| `N` | `embr-self-insert` | 把按键转发给浏览器 |
-| `n` | `embr-self-insert` | 把按键转发给浏览器 |
-| `O` | `embr-self-insert` | 把按键转发给浏览器 |
-| `o` | `embr-self-insert` | 把按键转发给浏览器 |
-| `P` | `embr-self-insert` | 把按键转发给浏览器 |
-| `p` | `embr-self-insert` | 把按键转发给浏览器 |
-| `Q` | `embr-self-insert` | 把按键转发给浏览器 |
-| `q` | `embr-self-insert` | 把按键转发给浏览器 |
-| `R` | `embr-self-insert` | 把按键转发给浏览器 |
-| `r` | `embr-self-insert` | 把按键转发给浏览器 |
-| `S` | `embr-self-insert` | 把按键转发给浏览器 |
-| `s` | `embr-self-insert` | 把按键转发给浏览器 |
-| `SPC` | `embr-self-insert` | 把按键转发给浏览器 |
-| `T` | `embr-self-insert` | 把按键转发给浏览器 |
-| `t` | `embr-self-insert` | 把按键转发给浏览器 |
-| `U` | `embr-self-insert` | 把按键转发给浏览器 |
-| `u` | `embr-self-insert` | 把按键转发给浏览器 |
-| `V` | `embr-self-insert` | 把按键转发给浏览器 |
-| `v` | `embr-self-insert` | 把按键转发给浏览器 |
-| `W` | `embr-self-insert` | 把按键转发给浏览器 |
-| `w` | `embr-self-insert` | 把按键转发给浏览器 |
-| `X` | `embr-self-insert` | 把按键转发给浏览器 |
-| `x` | `embr-self-insert` | 把按键转发给浏览器 |
-| `Y` | `embr-self-insert` | 把按键转发给浏览器 |
-| `y` | `embr-self-insert` | 把按键转发给浏览器 |
-| `Z` | `embr-self-insert` | 把按键转发给浏览器 |
-| `z` | `embr-self-insert` | 把按键转发给浏览器 |
-| `{` | `embr-self-insert` | 把按键转发给浏览器 |
-| `|` | `embr-self-insert` | 把按键转发给浏览器 |
-| `}` | `embr-self-insert` | 把按键转发给浏览器 |
-| `~` | `embr-self-insert` | 把按键转发给浏览器 |
-| `C-c C-c` | `embr-dispatch` | 打开浏览器命令菜单 |
-| `C-c C-l` | `embr-navigate` | 打开网址，非网址则作为搜索词 |
 
 ## 多光标
 

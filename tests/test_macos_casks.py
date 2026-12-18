@@ -58,9 +58,9 @@ class CaskTests(unittest.TestCase):
                 patch.object(builtin.os, 'access', return_value=True), \
                 patch.object(provision, 'native_installed', return_value=True), \
                 patch.object(brew, 'ensure_cask', return_value=0) as run:
-            self.assertEqual(builtin.main('wezterm', ['update']), 0)
+            self.assertEqual(builtin.main('wezterm', ['upgrade']), 0)
             run.assert_called_with('wezterm', 'update', available=True, reinstall=False)
-            self.assertEqual(builtin.main('emacs', ['update']), 0)
+            self.assertEqual(builtin.main('emacs', ['upgrade']), 0)
             run.assert_called_with('emacs-app', 'update', available=True)
 
 

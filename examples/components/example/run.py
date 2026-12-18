@@ -11,8 +11,8 @@ if action == 'list':
 elif action == 'check':
     print('OK' if target.is_file() else 'MISSING')
     raise SystemExit(0 if target.is_file() else 1)
-elif action in ('install', 'update'):
-    if action == 'update' or not target.exists():
+elif action in ('install', 'upgrade'):
+    if action == 'upgrade' or not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('Managed by ' + name + '\n')
 else:

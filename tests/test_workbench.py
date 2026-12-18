@@ -172,7 +172,7 @@ if '--fail' in sys.argv: raise SystemExit(7)
         self.assertIn('Dependency cycle',self.ctl('list').stderr)
 
     def test_retired_commands_and_profile_schema_are_rejected(self):
-        for args in [('modules', 'list'), ('profile', 'upgrade'), ('profile', 'service'),
+        for args in [('modules', 'list'), ('profile', 'service'),
                      ('network', 'mihomo', 'status'), ('--complete', 'modules')]:
             self.assertNotEqual(self.ctl(*args).returncode, 0, args)
         self.extension()

@@ -22,7 +22,7 @@ Tailscale（macOS/Steam Deck）首次配置默认关闭接受 DNS、提供出口
 仅访问远端局域网可用 `wb tailscale set --accept-routes=true --exit-node=false`，互联网仍由本机 Mihomo 分流。
 Mac 使用出口节点前会检查托管 Mihomo 的实时 TUN 状态，避免两者争用路由导致网页无法访问。
 SteamOS 保持只读，应用、Python 和编译环境安装在用户目录。Tailscale 登录由本机用户完成。
-Mihomo 无订阅也会完整安装并提供本机/Tailscale 控制页面；之后填写 `Software/config/mihomo/subscription.url` 并运行 `wb mihomo update subscription` 生效。
+Mihomo 无订阅也会完整安装并提供本机/Tailscale 控制页面；之后填写 `Software/config/mihomo/subscription.url` 并运行 `wb mihomo upgrade subscription` 生效。
 
 macOS 完整安装包含 WezTerm、BetterDisplay、Maccy、Ice（`jordanbaird-ice`）和 Keepresso（作者的 Homebrew tap：`gyorgysh/keepresso/keepresso`，要求 macOS 14+），另提供可选的完整版 MacTeX（含图形应用）。
 所有支持平台（macOS、Steam Deck、Fedora、Ubuntu、Debian）的完整安装都包含 CrossDesk，
@@ -38,7 +38,7 @@ Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/cro
 
 ```sh
 wb crossdesk install  # 补齐缺失安装，Steam Deck 同时检查旧版启动器
-wb crossdesk update   # 查询并安装官方最新正式版
+wb crossdesk upgrade   # 查询并安装官方最新正式版
 wb crossdesk check    # 本地安装检查；Linux 同时检查动态库
 wb crossdesk list     # 查看本机版本与安装位置，不联网
 ```
@@ -55,7 +55,7 @@ workbench font list      # 列出清单和 Homebrew 安装版本
 workbench font check     # 检查是否安装，不刷新更新索引
 workbench font outdated  # 刷新 Homebrew 索引，显示可用字体更新，不安装软件
 workbench font install   # 只补齐缺失字体
-workbench font update    # 只更新字体并补齐缺失项
+workbench font upgrade    # 只更新字体并补齐缺失项
 ```
 
 MacTeX 使用 [官方通过 CTAN 分发的 PKG](https://ctan.org/tex-archive/systems/mac/mactex)，不经过 Homebrew。
@@ -71,7 +71,7 @@ workbench texlive check
 
 安装器支持断点续传和下载缓存，校验官方 SHA512、安装包签名及 Gatekeeper，
 再通过系统 `installer` 安装；届时可能要求输入管理员密码。
-整机 `update` 不触发这个可选安装，更新官方 PKG 使用 `workbench texlive update`。
+整机 `upgrade` 不触发这个可选安装，更新官方 PKG 使用 `workbench texlive upgrade`。
 
 安装时显示总步骤及耗时；Homebrew 按清单逐项显示 `BREW 当前项/总数`，区分已有跳过、成功与失败，
 并实时输出下载和安装详情。进度计数指 Brewfile 中的项目，不包括 Homebrew 自动解析的依赖；
@@ -99,13 +99,13 @@ workbench list --category development
 wb list --category ai-agent
 workbench list --tag runtime
 workbench node check
-workbench fd update
-workbench fzf-tab update
+workbench fd upgrade
+workbench fzf-tab upgrade
 workbench ruff check --probe
 workbench emacs restart
-workbench mihomo update subscription
-workbench mihomo update core  # 内核：仓库固定版本
-workbench mihomo update ui    # 网页界面：仓库固定版本
+workbench mihomo upgrade subscription
+workbench mihomo upgrade core  # 内核：仓库固定版本
+workbench mihomo upgrade ui    # 网页界面：仓库固定版本
 workbench mihomo fix          # macOS/Steam Deck/Fedora/Ubuntu/Debian：恢复网页 DNS 兼容层和缓存
 workbench mihomo fix network  # Steam Deck/Fedora：修复已有用户服务的 DNS 与 TUN 域名分流
 workbench gcc install
@@ -142,7 +142,8 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 
 ```sh
 wb ai-agent install         # 一次安装 Claude Code、OpenCode 和 Codex
-wb ai-agent update          # 更新三个工具
+wb ai-agent update          # 只检查三个助手
+wb ai-agent upgrade         # 一起升级三个助手
 wb ai-agent check           # 检查三个工具
 wb ai-agent list            # 查看三个工具的安装状态
 wb ai-agent install --plan  # 预览三个安装步骤，不下载或写入
@@ -151,7 +152,7 @@ wb ai-agent install --plan  # 预览三个安装步骤，不下载或写入
 wb claude-code install
 wb opencode install
 wb codex install
-wb claude-code update
+wb claude-code upgrade
 wb opencode check
 wb codex list
 ```
@@ -159,7 +160,7 @@ wb codex list
 分组操作复用各组件的官方安装逻辑，共用一份执行日志和锁。
 完整工作站方案也通过这个分组安装和检查三个工具。
 安装或更新中途失败会停止，修复后重跑即可；`check` 会检查全部成员并汇总失败状态。
-各组件专有参数仍使用独立命令，例如 `wb opencode update --migrate-v1`。
+各组件专有参数仍使用独立命令，例如 `wb opencode upgrade --migrate-v1`。
 
 Claude Code 直接使用 `claude.ai/install.sh` 正常跳转的官方脚本地址，避免应用站点返回地区提示 HTML。
 若下载结果仍是 HTML，会显示页面标题并停止，不执行网页内容。
@@ -173,14 +174,14 @@ SteamOS 使用用户目录，不关闭系统只读保护。`--prefix` 只改变 
 Claude Code、OpenCode 和 Codex 配置目录仍遵循官方规则，不伪造 HOME 或迁移账号数据。
 
 `install` 保留已有可用安装，包括 PATH 上已有的其他渠道安装，并补齐 Workbench 入口；
-`update` 运行官方原生安装器，切换 Workbench 入口，不卸载其他包管理器安装的副本。
+`upgrade` 运行官方原生安装器，切换 Workbench 入口，不卸载其他包管理器安装的副本。
 `check` 只验证本地入口和版本，不要求登录；`list` 优先显示上次安装记录。
-已有 OpenCode V1 不自动跨版本升级，需显式执行 `wb opencode update --migrate-v1`；
+已有 OpenCode V1 不自动跨版本升级，需显式执行 `wb opencode upgrade --migrate-v1`；
 V2 安装后的数据兼容性遵循上游迁移规则。OpenCode 替换可执行文件前保留恢复副本，
 安装或启动验证失败时恢复；Claude Code 和 Codex 的版本目录由官方安装器维护。
 失败后可以重跑原命令，Workbench 不发布失败安装的新记录。
 
-从 Workbench 入口启动 Claude Code 时关闭后台自动更新，通过 `wb claude-code update` 更新；
+从 Workbench 入口启动 Claude Code 时关闭后台自动更新，通过 `wb claude-code upgrade` 更新；
 直接运行其他入口不受此设置约束。OpenCode V2 默认提示更新，Codex 沿用官方更新机制，
 Workbench 不覆盖已有个人更新设置。首次使用分别运行 `claude`、`opencode`、`codex` 完成登录，
 账号、API Key、模型与会话数据不进入仓库。
@@ -198,7 +199,7 @@ wb ollama pull qwen3:0.6b          # 可选：文档翻译模型
 wb ollama status
 wb ollama logs
 wb ollama stop
-wb ollama update
+wb ollama upgrade
 wb ollama restart                 # 更新后让服务使用新版本
 ```
 
@@ -209,7 +210,7 @@ macOS 使用通用 CLI 发布包（需要 macOS 14+），Linux 支持 x86_64 / A
 基础 Linux 发布包支持 CPU 和上游随包提供的 GPU 后端；不额外安装 ROCm、JetPack 或显卡驱动，
 Steam Deck 可先使用 CPU，GPU 可用性取决于上游支持及本机驱动。
 
-`install` 保留 Workbench 已安装版本，`update` 显式升级；不会启动服务或下载模型。
+`install` 保留 Workbench 已安装版本，`update` 只检查版本，`upgrade` 显式升级；不会启动服务或下载模型。
 `check` 只检查本地 CLI，`list` 不联网。`apply` 写入服务定义，不启动或重启进程。
 `start` 使用 macOS LaunchAgent / Linux 用户级 systemd，启用后随用户登录启动；
 Linux 需要可用的 systemd 用户会话。`stop` 停止当前服务，不取消下次登录启动。
@@ -222,50 +223,66 @@ Workbench 入口固定使用 `127.0.0.1:11434`，关闭 Ollama 云功能，托�
 
 ## 统一操作
 
-使用 `wb self-update` 更新当前 `wb` 实际使用的 Workbench Git 仓库，
+用 `wb self-update` 比较当前分支和上游提交，不执行 fetch 或 pull。
+使用 `wb self-upgrade` 更新当前 `wb` 实际使用的 Workbench Git 仓库，
 跟随当前分支配置的上游执行 `git pull --ff-only`。更新后，下次 `wb` 命令即使用新代码。
-`wb self-update --plan`（可加 `--json`）只预览步骤，不联网、不写入。
+`wb self-upgrade --plan`（可加 `--json`）只预览步骤，不联网、不写入。
 有未提交修改、未跟踪文件、未完成的 Git 操作、detached HEAD、缺少上游或分支分叉时会停止并提示处理方法，
 不会自动 stash、reset 或 rebase。源码压缩包安装不支持此命令，需先改用 Git 检出目录。
 该命令只更新仓库；部署更新后的配置使用 `wb profile apply`，补齐整机软件使用 `wb system install`。
 
 命令形式：`workbench <component> <action> [<target> ...] [options]`。
-`list` 查看，`check` 检查，`install` 补齐，`update` 显式升级，`apply` 应用配置。
+`list` 查看，`check` 检查，`install` 补齐，`update` 只检查版本，`upgrade` 显式升级，`apply` 应用配置。
 服务组件按实际能力提供 `start/stop/restart/status/logs`。具体选项以操作帮助为准。
 
 ```sh
 workbench node --help
-wb self-update                    # 快进拉取 Workbench 自身更新
+wb self-upgrade                    # 快进拉取 Workbench 自身更新
 workbench emacs install --help
-workbench fd update --plan
+workbench fd update                # 只检查 fd
+workbench fd upgrade --plan
 workbench --platform fedora system install --plan --json
 workbench profile apply            # 部署本地配置
-workbench profile update           # Git 快进拉取后部署
+workbench profile upgrade           # Git 快进拉取后部署
 workbench system check
 workbench system update            # 只检查并保存需要更新的项目
 workbench system upgrade           # 执行最近检查确认的更新
-workbench system upgrade --all     # 原来的完整更新、配置部署与检查流程
+workbench system upgrade --all     # 跳过报告筛选，仍遵守单独升级规则
 ```
 
-Steam Deck 通过 SSH 执行整机安装或 upgrade --all 时，Tailscale 升级及网络管理员配置会标记为
+`wb system update` 会把 所有 AI 助手、Tailscale 和 Emacs 放在“单独升级”区。普通整机升级和 `--all` 都跳过这些组件，包括 Emacs 配置、扩展、服务和 Tailscale 配置。`system install` 和 `system check` 保持原有范围。
+
+| 软件 | 仅检查 | 单独升级 |
+| --- | --- | --- |
+| 全部 AI 助手 | `wb ai-agent update` | `wb ai-agent upgrade` |
+| OpenCode | `wb opencode update` | `wb opencode upgrade` |
+| Codex | `wb codex update` | `wb codex upgrade` |
+| Claude Code | `wb claude-code update` | `wb claude-code upgrade` |
+| Tailscale | `wb tailscale update` | `wb tailscale upgrade` |
+| Emacs 本体 | `wb emacs update runtime` | `wb emacs upgrade runtime` |
+| Emacs 扩展 | `wb emacs update packages` | `wb emacs upgrade packages` |
+
+单项升级不依赖整机报告。显式执行 `wb ai-agent upgrade` 会升级三个助手。Emacs 扩展检查使用本机 ELPA 索引，不含 Git 扩展。执行升级时会刷新索引、升级归档和 Git 扩展并补齐配置依赖，不重启 Emacs。
+
+Steam Deck 通过 SSH 执行整机安装或 `upgrade --all` 时，需要本机授权的网络操作会标记为
 `DEFER`，继续执行其余步骤，最后列出需要在 Deck 本机 Konsole 执行的命令。
 有本机待办时返回状态码 2，并记录 `pending`，不报告整轮全部完成。
 在 Deck 本机终端执行包含管理员操作的任务时，workbench 会在第一个步骤之前验证 sudo 授权，并在整轮任务期间续期；密码由 sudo 在终端读取，workbench 不读取或保存密码。已有有效授权时可能不会再次提示密码。非交互执行无法取得授权时立即停止，不等待隐藏的密码输入。
-显式运行 `wb tailscale update` 等单项命令时仍执行 SSH 保护检查。
+显式运行 `wb tailscale upgrade` 等单项命令时仍执行 SSH 保护检查。
 完整整机更新中的 Mihomo 默认刷新订阅；内核与网页界面继续使用各自的显式更新命令。
 Tailscale 的“其他设备发布了子网路由，但本机未接受”提示仅作为警告展示，不会阻止更新；workbench 不会为消除提示自动开启 `accept-routes`。登录、服务及其他健康问题仍会报告为待处理。
 
-Linux 的 `wb emacs update runtime` 默认先查询 GNU 最新稳定版，再核对已安装版本、平台、依赖方式、构建选项和启动结果；一致时跳过编译，兼容已有安装记录。新版本、构建配置变化或安装损坏会触发重建。若需强制重新编译（例如更换系统编译工具链后），使用 `wb emacs update runtime --rebuild`。不会因为依赖仓库有新包而自动重编译；Deck 已安装的 Modules 依赖也不会随 Emacs 重复构建。`packages` 更新仍独立执行，运行中的 Emacs 服务不会自动重启。
+Linux 的 `wb emacs upgrade runtime` 默认先查询 GNU 最新稳定版，再核对已安装版本、平台、依赖方式、构建选项和启动结果；一致时跳过编译，兼容已有安装记录。新版本、构建配置变化或安装损坏会触发重建。若需强制重新编译（例如更换系统编译工具链后），使用 `wb emacs upgrade runtime --rebuild`。不会因为依赖仓库有新包而自动重编译；Deck 已安装的 Modules 依赖也不会随 Emacs 重复构建。`packages` 更新仍独立执行，运行中的 Emacs 服务不会自动重启。
 
 `system update` 现在只做预检查：读取官方版本信息、比较 Git HEAD，或让 uv/Pixi 查询可用更新，不安装软件、不编译、不部署配置、不重启服务。结果保存在 `Software/data/workbench/updates/`。使用 `--json` 可读取结构化报告；`--plan` 只列出检查范围，不联网。
 
-`system upgrade` 只执行报告中确认可更新或缺失的组件，以及必要的依赖安装和相关检查。执行前检查方案、安装状态和报告有效期（24 小时）；成功使用的报告不能重复执行，需要重新运行 `system update`。实际安装器仍按各组件的版本渠道执行，报告不是安装包版本锁。`system upgrade --plan` 可查看将执行的步骤；`--all` 不依赖报告，执行原来的完整流程，但仍保留各组件自身的跳过和安全检查。
+`system upgrade` 只执行报告中确认可更新或缺失的组件，以及必要的依赖安装和相关检查。执行前检查方案、安装状态和报告有效期（24 小时）；成功使用的报告不能重复执行，需要重新运行 `system update`。实际安装器仍按各组件的版本渠道执行，报告不是安装包版本锁。`system upgrade --plan` 可查看将执行的步骤；`--all` 不依赖报告，执行排除单独管理项后的完整流程，但仍保留各组件自身的跳过和安全检查。
 
 升级中断后，已成功切换的组件会保留。先解决日志中的问题，再依次运行 `wb system update` 和 `wb system upgrade`，让新报告跳过已完成的更新。使用自定义 profile 时，两条命令都要指定同一个 profile。
 
 Pixi、uv 和 CrossDesk 在 GitHub API 不可用时会尝试官方发布页，仍需通过 SHA256 校验。支持续传的下载保留未完成文件，每次最多尝试 16 次，连续 4 次没有新增至少 256 KiB 时提前停止。检查版本元数据最多尝试 4 次，遇到 HTTP 403 等永久错误会提前停止。反复出现 curl 28（超时）或 35（TLS 握手失败）时，请检查当前网络或代理节点。
 
-目前可预检查 Pixi 工具及依赖、uv 工具、Python、Node、Git 插件、Emacs runtime、AI CLI、WezTerm、Ollama、CrossDesk、Mihomo 订阅和 Deck Tailscale。平台依赖/图形软件集合、Emacs 扩展包及暂不支持的组件会单独标记为手动维护或未知，网络失败也不会伪装成“已是最新”；这些项目不会自动进入选择性升级。存在未知/手动项目时返回状态码 2，已确认的更新仍可用 `upgrade` 执行；可用单项更新或 `upgrade --all` 处理其余项目。配置部署和服务启动不属于版本更新，选择性升级不会自动执行它们。
+检查结果按可升级、需要确认和单独升级分组。网络失败和缺少可靠版本来源的项目会标为待确认，检查返回状态码 2。已确认的项目仍可升级，单独管理项不会阻塞整机升级。选择性升级不部署配置或启动整机服务。
 
 方案：`base`（命令行）、`workstation`（完整工作站）、`macos` / `steamdeck`（增加平台网络客户端）、
 `scientific`（Linux 科研环境，增加 GCC 和 TeX Live）。默认依据主机选择。
@@ -286,7 +303,7 @@ fzf-tab 按默认 80×24 窗口使用 80% 高度；可输入文字筛选、用�
 bin/workbench                    公共入口
 lib/workbench/                   发现、校验、依赖计划、执行与输出
 components/<软件>/component.toml 软件的唯一声明，可附独立实现脚本
-commands/<命令>/command.toml     system/profile/components/providers/platform/self-update
+commands/<命令>/command.toml     system/profile/components/providers/platform/self-update/self-upgrade
 providers/<后端>.toml            安装后端来源
 profiles/<方案>.toml             整机安装与检查步骤
 platforms/<系统>/platform.toml   平台信息和原生依赖

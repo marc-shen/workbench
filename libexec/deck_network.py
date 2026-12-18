@@ -172,7 +172,8 @@ def service_pending(root, service):
         if not (root / 'config/mihomo/config.yaml').exists(): issues.append('Local Clash subscription/configuration')
         if not Path('/var/lib/systemd/linger', pwd.getpwuid(os.getuid()).pw_name).exists(): issues.append('User linger')
         from network_diagnostics import mihomo_issues
-        issues.extend(mihomo_issues())
+        from mihomo_setup import PENDING
+        issues.extend(mihomo_issues(check_magicdns=not (root/'config/mihomo'/PENDING).exists()))
     elif service == 'tailscale':
         if not Path('/opt/tailscale/tailscale').is_file(): issues.append('Tailscale executable')
         if not Path('/etc/atomic-update.conf.d/90-deck-tailscale-persistence.conf').exists():
@@ -239,7 +240,7 @@ def dispatch(root, service, action, target=None):
     elif action == 'update':
         if service == 'mihomo':
             if target is None:
-                print('用法：wb mihomo update <subscription|core|ui>')
+                print('用法：wb mihomo upgrade <subscription|core|ui>')
             elif target=='subscription':
                 from mihomo_deck import daily_update
                 daily_update(root)

@@ -18,6 +18,9 @@ description = "检查安装和运行依赖"
 description = "安装官方最新正式版，保留已有安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新至官方 GitHub 最新正式版"
 
 [install]

@@ -19,4 +19,7 @@ description = "检查文件"
 description = "创建缺失文件"
 
 [actions.update]
+description = "检查版本，未接入版本源时报告未知"
+
+[actions.upgrade]
 description = "更新文件"

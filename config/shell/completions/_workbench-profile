@@ -6,8 +6,8 @@ typeset -A opt_args
 actions=(
   'list:列出配置范围'
   'apply:部署当前 profile 并补齐依赖'
-  'update:拉取 Git 后部署 profile'
-  'upgrade:升级指定组件'
+  'update:检查 Git 上游版本'
+  'upgrade:拉取 Git 后部署 profile'
   'plan:预览部署'
   'install:安装平台及软件环境'
   'link:部署配置链接'
@@ -15,7 +15,7 @@ actions=(
   'service:配置 Emacs 后台服务'
 )
 scopes=(all shell emacs helix)
-[[ ${words[2]} != (apply|update) ]] || scopes+=(network)
+[[ ${words[2]} != (apply|upgrade) ]] || scopes+=(network)
 components=(tools managers plugins languages emacs all)
 
 _arguments -C \

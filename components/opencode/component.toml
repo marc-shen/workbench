@@ -18,9 +18,12 @@ description = "本地检查 CLI 入口与版本，无需登录"
 description = "使用官方安装器补齐，保留已有可用安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "运行官方安装器更新 CLI"
 
-[actions.update.options]
+[actions.upgrade.options]
 --migrate-v1 = "明确将已有 OpenCode V1 迁移至官方 V2"
 
 [install]

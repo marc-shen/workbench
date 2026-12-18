@@ -55,7 +55,7 @@ class FontTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][-2:],[self.meslo,self.sarasa])
             install.assert_not_called()
         self.assertIn('2.3.2 → 2.3.3',self.output.getvalue())
-        self.assertIn('workbench font update',self.output.getvalue())
+        self.assertIn('workbench font upgrade',self.output.getvalue())
 
     def test_refresh_failure_does_not_claim_fonts_are_current(self):
         with patch.object(fonts,'stream_command',return_value=9),patch.object(fonts.subprocess,'run') as run:
@@ -79,8 +79,8 @@ class FontTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)/'Software'
             specs=discover(REPO,root)
-            steps=plan(specs,'font','update',[],REPO,root,'macos')
-            self.assertEqual([(s['component'],s['action']) for s in steps],[('font','update')])
+            steps=plan(specs,'font','upgrade',[],REPO,root,'macos')
+            self.assertEqual([(s['component'],s['action']) for s in steps],[('font','upgrade')])
             steps=workflow(specs,'install',[],REPO,root,'macos')
             names=[(s['component'],s['action']) for s in steps]
             self.assertLess(names.index(('platform','install')),names.index(('emacs','start')))

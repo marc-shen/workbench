@@ -25,4 +25,9 @@ else
 fi
 [[ -n $binary && -x $binary ]] || { echo 'Native Emacs is not installed' >&2; exit 1; }
 # The installer tells PDF Tools to skip distribution package installation.
+if [[ ${1:-} == --upgrade ]]; then
+ export WORKBENCH_EMACS_PACKAGE_ACTION=upgrade
+else
+ unset WORKBENCH_EMACS_PACKAGE_ACTION
+fi
 exec "$binary" --batch -Q -l "$repo/libexec/install-emacs-packages.el"

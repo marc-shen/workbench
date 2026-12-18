@@ -102,13 +102,15 @@ bindkey '^I' capture-complete
                         return {line for line in lines if not line.startswith('__')}
                 self.fail('Completion timed out: ' + transcript.decode(errors='replace'))
             finally:
+                # Release the PTY before waiting. A long completion menu can
+                # otherwise leave Zsh blocked writing to an undrained terminal.
+                os.close(master)
                 proc.terminate()
                 try:
                     proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
-                os.close(master)
 
     def test_category_and_tag_filters(self):
         self.assertTrue({'development', 'terminal', 'network'} <= self.complete('workbench list --category '))
@@ -179,7 +181,7 @@ bindkey '^I' capture-complete
         self.assertIn('components', names)
         self.assertNotIn('modules', names)
         self.assertTrue({'list', 'check', 'create'} <= self.complete('workbench components '))
-        self.assertNotIn('upgrade', self.complete('workbench profile '))
+        self.assertIn('upgrade', self.complete('workbench profile '))
 
     def test_manage_discovers_new_modules(self):
         self.assertTrue({'profile', 'node', 'mihomo', 'extra'} <= self.complete('workbench '))
@@ -189,6 +191,12 @@ bindkey '^I' capture-complete
 
     def test_manage_network_delegates_service_and_action_completion(self):
         self.assertTrue({'update', 'check', 'status'} <= self.complete('workbench mihomo '))
+
+    @unittest.skipUnless(shutil.which('tailscale'), 'Requires the Tailscale CLI')
+    def test_native_tailscale_commands_flags_and_values(self):
+        self.assertTrue({'set', 'status', 'ping'} <= self.complete('tailscale '))
+        self.assertTrue({'--accept-dns', '--accept-routes'} <= self.complete('tailscale set '))
+        self.assertEqual({'true', 'false'}, self.complete('tailscale set --accept-dns='))
 
     def test_software_manifest_names(self):
         self.assertTrue({'node', 'zsh', 'ripgrep'} <= self.complete('software-app install '))

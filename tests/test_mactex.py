@@ -40,7 +40,7 @@ class MacTeXTests(unittest.TestCase):
         self.assertEqual((steps[-1]['component'], steps[-1]['action']), ('texlive', 'offer'))
         self.assertTrue(any(s['action'] == 'check' for s in steps[:-1]))
         self.assertNotIn('mactex', [name for _, name, _ in entries(REPO / 'platforms/macos/Brewfile')])
-        for action, profile in [('check', []), ('update', []), ('install', ['base'])]:
+        for action, profile in [('check', []), ('upgrade', []), ('install', ['base'])]:
             planned = workflow(components, action, profile, REPO, self.root, 'macos')
             self.assertFalse(any(s['component'] == 'texlive' for s in planned))
         linux = workflow(components, 'install', ['scientific'], REPO, self.root, 'fedora')

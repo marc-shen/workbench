@@ -190,14 +190,14 @@ profile/                         # Git 管理的可同步内容
 
 ```sh
 cd ~/Software/config/workbench
-workbench profile update   # 拉取、部署、补齐缺失依赖并检查
+workbench profile upgrade   # 拉取、部署、补齐缺失依赖并检查
 ```
 
-已手动 `git pull` 时，使用 `workbench profile apply`；先预览可加 `--plan`。第一次从尚无 workbench 命令的旧版升级，先 `git pull --ff-only`，运行一次 `./bootstrap.sh`，再执行 `workbench profile apply`。本地有未提交修改时 update 会停止，apply 可以部署当前工作树并记录 dirty 状态。
+已手动 `git pull` 时，使用 `workbench profile apply`；先预览可加 `--plan`。第一次从尚无 workbench 命令的旧版升级，先 `git pull --ff-only`，运行一次 `./bootstrap.sh`，再执行 `workbench profile apply`。本地有未提交修改时 upgrade 会停止，apply 可以部署当前工作树并记录 dirty 状态。
 
 部署会更新链接、命令入口、Mac Dock 应用及服务定义，记录本机上次部署状态并验证链接；不会重启正在编辑的 Emacs。默认补装缺失工具、插件和语言服务；只部署配置可用 `--config-only`。剩余缺失依赖（例如 Emacs 本体）退出码为 2。重新加载方式、备份和日志见[完整同步流程](docs/sync.md)。
 
-软件升级独立执行，例如 `workbench languages update` 或 `workbench fd update`。`workbench profile update` 只做 Git 快进同步和配置部署；完整环境升级须显式执行 `workbench system update`，在 Linux 会编译 Emacs。
+软件升级独立执行，例如 `workbench ruff upgrade` 或 `workbench fd upgrade`。`workbench profile upgrade` 只做 Git 快进同步和配置部署；使用 `workbench system update` 检查版本，再执行 `workbench system upgrade`。Emacs 需要单独升级。
 
 ## 共享安装与限制
 
@@ -212,8 +212,8 @@ sudo ~/Software/bin/workbench profile install --scope system --prefix /opt/Softw
 
 ## 扩展管理命令
 
-日常入口为 `workbench <模块> <操作>`，例如 `workbench fd update`、
-`workbench profile apply`、`workbench network mihomo update`。`workbench list` 列出模块，
+日常入口为 `workbench <模块> <操作>`，例如 `workbench fd upgrade`、
+`workbench profile apply`、`workbench mihomo upgrade subscription`。`workbench list` 列出模块，
 `workbench <模块> --help` 显示用途和操作；Tab 动态补全新模块及其声明的操作。
 
 共享脚本放在仓库 `manage.d/`，仅本机脚本放在

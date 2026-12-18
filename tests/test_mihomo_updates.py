@@ -91,7 +91,7 @@ class UpdateTests(unittest.TestCase):
             for target in ('subscription','core','ui'):
                 with self.subTest(system=system,target=target),patch.object(builtin,'detect',return_value=system), \
                         patch.object(builtin,'backend',return_value=0) as backend:
-                    self.assertEqual(builtin.main('mihomo',['update',target]),0)
+                    self.assertEqual(builtin.main('mihomo',['upgrade',target]),0)
                     if target == 'ui':
                         backend.assert_called_once_with('mihomo_fix.py', '--prefix', builtin.ROOT, '--system', system)
                     else:
@@ -101,12 +101,12 @@ class UpdateTests(unittest.TestCase):
         for system in ('fedora', 'ubuntu', 'debian'):
             with self.subTest(system=system), patch.object(builtin, 'detect', return_value=system), \
                     patch.object(builtin, 'backend', return_value=0) as backend:
-                self.assertEqual(builtin.main('mihomo', ['update', 'ui']), 0)
+                self.assertEqual(builtin.main('mihomo', ['upgrade', 'ui']), 0)
                 backend.assert_called_once_with('mihomo_fix.py', '--prefix', builtin.ROOT, '--system', system)
                 backend.reset_mock()
                 for target in ('subscription', 'core'):
                     with self.assertRaisesRegex(RuntimeError, '此平台目前支持'):
-                        builtin.main('mihomo', ['update', target])
+                        builtin.main('mihomo', ['upgrade', target])
                 backend.assert_not_called()
 
     def test_subscription_dispatch_does_not_update_assets(self):

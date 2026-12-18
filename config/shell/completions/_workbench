@@ -52,7 +52,7 @@ case $state in
     return 0 ;;
   args)
     component=$line[1]
-    if [[ $component == self-update ]]; then
+    if [[ $component == self-update || $component == self-upgrade ]]; then
       compadd -- --help --plan --json
       return 0
     fi

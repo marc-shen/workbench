@@ -233,11 +233,10 @@ class CrossDeskTests(unittest.TestCase):
             profiles = ['workstation', *(['macos'] if host == 'macos' else ['scientific']),
                         *(['steamdeck'] if host == 'steamdeck' else [])]
             for profile_name in profiles:
-                for operation in ('install', 'update', 'check'):
+                for operation in ('install', 'upgrade', 'check'):
                     steps = workflow(components, operation, [profile_name], REPO, self.root, host)
-                    expected = 'update' if operation == 'update' else operation
-                    self.assertEqual(sum(s['component'] == 'crossdesk' and s['action'] == expected for s in steps), 1)
-            for action in ('install', 'update'):
+                    self.assertEqual(sum(s['component'] == 'crossdesk' and s['action'] == operation for s in steps), 1)
+            for action in ('install', 'upgrade'):
                 steps = plan(components, 'crossdesk', action, [], REPO, self.root, host)
                 self.assertEqual(steps[-1]['component'], 'crossdesk')
                 self.assertEqual(any(s['component'] == 'providers' for s in steps), host in ('steamdeck', 'fedora'))

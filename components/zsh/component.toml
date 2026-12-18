@@ -24,9 +24,12 @@ description = "补齐缺失安装"
 --reinstall = "重新安装当前软件"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新此软件"
 
-[actions.update.options]
+[actions.upgrade.options]
 --reinstall = "重新安装当前软件"
 
 [install]

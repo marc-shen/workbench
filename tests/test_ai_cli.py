@@ -48,10 +48,11 @@ class AiCliTests(unittest.TestCase):
                 self.assertEqual([s['component'] for s in steps], [name])
                 self.assertFalse(needs_admin(steps))
             for profile in profiles:
-                for action in ('install', 'update', 'check'):
+                for action in ('install', 'upgrade', 'check'):
                     steps = workflow(specs, action, [profile], REPO, self.root, host)
                     for name in names:
-                        self.assertEqual(sum(s['component'] == name and s['action'] == action for s in steps), 1)
+                        self.assertEqual(sum(s['component'] == name and s['action'] == action for s in steps),
+                                         0 if action == 'upgrade' else 1)
         self.assertFalse(set(names) & {i['component'] for i in load_profile(REPO, 'base')['install']})
         self.assertFalse(self.root.exists())
 

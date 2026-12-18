@@ -20,7 +20,9 @@ import urllib.request
 
 from config_data import read
 import macos_tailscale
+import macos_lan as lan
 import macos_tailscale_mode as tailscale_variants
+import mihomo_magicdns as magicdns
 from deck_network import archive, write, link
 from mihomo_setup import PENDING, load_optional, pending_config, prepare_subscription_file, mark_subscription_state, configuration_lock
 
@@ -111,6 +113,15 @@ def import_verge(root):
     print('Imported selected Clash Verge subscription, custom rules/groups and selections locally.')
 
 
+def magicdns_device(root):
+    try:
+        status = json.loads(magicdns.output([*tailscale_variants.command(root), 'status', '--json']))
+        if status.get('BackendState') == 'Running':
+            return magicdns.mac_interface(status.get('TailscaleIPs') or [])
+    except (OSError, sp.SubprocessError, ValueError, TypeError):
+        return None
+
+
 def compose(provider, root, overrides=None):
     from mihomo_deck import compose as shared_compose
     config = shared_compose(provider, root, '127.0.0.1', steam=False, overrides=overrides, linux_tun=False)
@@ -119,6 +130,7 @@ def compose(provider, root, overrides=None):
     config['tun'].update(device='utun1024', stack='gvisor', **{'dns-mode': 'native'})
     config['tun'].pop('auto-redirect', None)
     config['tun'].pop('exclude-interface', None)
+    magicdns.configure(config, magicdns_device(root))
     # Network Extension process names differ from the Linux daemon.
     config['rules'][:0] = ['PROCESS-NAME,Tailscale,DIRECT',
                           'PROCESS-NAME,io.tailscale.ipn.macsys.network-extension,DIRECT']
@@ -155,9 +167,15 @@ def install_assets(root):
 @configuration_lock
 def refresh(root, update=False):
     import yaml
+    token = lan.load(root, 'link.json')
+    def guard():
+        if lan.private(root) or (token and not lan.current(root, token)):
+            raise RuntimeError('私密传输或网络变化，已暂停订阅操作。')
+    guard()
     folder = root/'config/mihomo'
     from mihomo_subscriptions import attach, save, prune
-    records=load_optional(folder,refresh=update)
+    records=load_optional(folder,refresh=update, guard=guard)
+    guard()
     provider=records[0]['document'] if records else None
     overrides = yaml.safe_load((folder/'overrides.yaml').read_text()) if (folder/'overrides.yaml').exists() else {}
     config = attach(compose(provider, root, overrides), records, folder) if records else pending_config(root)
@@ -181,6 +199,7 @@ def refresh(root, update=False):
             if result.returncode:
                 raise RuntimeError('Mihomo rejected candidate; old configuration retained. See config/mihomo/validation.log')
     expanded_path.unlink()
+    guard()
     try: current = api(root)
     except OSError: current = None
     first_subscription = bool(records) and (folder/PENDING).exists()
@@ -227,12 +246,36 @@ def dashboard_shared(state=None):
             and not any(enabled and host.endswith(':9090') for host, enabled in state.get('AllowFunnel', {}).items()))
 
 
-@configuration_lock
-def expose_dashboard(root):
-    """Expose only this port on the tailnet; never enable Funnel or reset Serve."""
+def sync_tailnet(root, path, origins, device, token=None):
+    """Apply interface and CORS changes together, preserving the user's live choices."""
     import yaml
+    config = yaml.safe_load(path.read_text())
+    if config.get('external-controller') != '127.0.0.1:9090':
+        raise RuntimeError('Mac Mihomo must listen on 127.0.0.1:9090 before tailnet forwarding is enabled.')
+    old = copy.deepcopy(config)
+    allowed = config.setdefault('external-controller-cors', {}).setdefault('allow-origins', [])
+    missing = [origin for origin in origins if origin not in allowed]
+    if not magicdns.configure(config, device) and not missing:
+        return
+    allowed.extend(missing)
+    current = api(root)
+    old['mode'] = config['mode'] = current['mode']
+    old['tun']['enable'] = config['tun']['enable'] = current['tun']['enable']
+    if lan.private(root) or (token and not lan.current(root, token)):
+        return
+    try:
+        api(root, 'PUT', '/configs?force=true', {'payload': json.dumps(config, ensure_ascii=False)})
+        dump_yaml(path, config)
+    except Exception:
+        api(root, 'PUT', '/configs?force=true', {'payload': json.dumps(old, ensure_ascii=False)})
+        raise RuntimeError('Tailnet configuration failed; previous runtime restored') from None
+
+
+@configuration_lock
+def expose_dashboard(root, token=None):
+    """Expose only this port on the tailnet; never enable Funnel or reset Serve."""
     path = root/'config/mihomo/config.yaml'
-    if not TSBIN.exists() or not path.exists():return False
+    if lan.private(root) or not TSBIN.exists() or not path.exists():return False
     try:
         result = run([TSBIN, 'status', '--json'], capture_output=True, text=True, timeout=15,
                      env=dict(os.environ, TAILSCALE_BE_CLI='1'))
@@ -241,6 +284,7 @@ def expose_dashboard(root):
         return False
     status = json.loads(result.stdout)
     if status.get('BackendState') != 'Running':
+        sync_tailnet(root, path, [], None, token)
         print('Tailscale 控制页面待连接：登录后将在 60 秒内自动配置。')
         return False
     state = serve_state()
@@ -254,24 +298,8 @@ def expose_dashboard(root):
             origins.append('http://' + host + ':9090')
     hostname = status.get('Self', {}).get('DNSName', '').rstrip('.')
     if hostname.endswith('.ts.net'):origins.append('http://' + hostname + ':9090')
-    config = yaml.safe_load(path.read_text())
-    if config.get('external-controller') != '127.0.0.1:9090':
-        raise RuntimeError('Mac Mihomo must listen on 127.0.0.1:9090 before tailnet forwarding is enabled.')
-    allowed = config.setdefault('external-controller-cors', {}).setdefault('allow-origins', [])
-    missing = [origin for origin in origins if origin not in allowed]
-    if missing:
-        # The API must be ready before exposing it. Preserve live dashboard choices.
-        current = api(root)
-        old = copy.deepcopy(config)
-        old['mode'] = config['mode'] = current['mode']
-        old['tun']['enable'] = config['tun']['enable'] = current['tun']['enable']
-        allowed.extend(missing)
-        try:
-            api(root, 'PUT', '/configs?force=true', {'payload': json.dumps(config, ensure_ascii=False)})
-        except Exception:
-            api(root, 'PUT', '/configs?force=true', {'payload': json.dumps(old, ensure_ascii=False)})
-            raise RuntimeError('Tailnet dashboard configuration failed; previous runtime restored') from None
-        dump_yaml(path, config)
+    sync_tailnet(root, path, origins, magicdns.mac_interface(status.get('TailscaleIPs') or []), token)
+    if lan.private(root) or (token and not lan.current(root, token)):return False
     if not dashboard_shared(state):
         run([TSBIN, 'serve', '--bg', '--yes', '--tcp=9090', 'tcp://127.0.0.1:9090'], timeout=30,
             env=dict(os.environ, TAILSCALE_BE_CLI='1'))
@@ -285,7 +313,7 @@ def install_user_entries(root):
     agent = Path.home()/'Library/LaunchAgents'/(label+'.plist')
     log = root/'logs/mihomo-subscription.log'
     log.parent.mkdir(parents=True, exist_ok=True);log.touch(mode=0o600, exist_ok=True)
-    plist_write(agent, {'Label': label, 'ProgramArguments': [str(root/'bin/workbench'), 'mihomo', 'update', 'subscription'],
+    plist_write(agent, {'Label': label, 'ProgramArguments': [str(root/'bin/workbench'), 'mihomo', 'upgrade', 'subscription'],
         'StartCalendarInterval': {'Hour': 4, 'Minute': 10}, 'ProcessType': 'Background',
         'StandardOutPath': str(log), 'StandardErrorPath': str(log)})
     domain = 'gui/'+str(os.getuid())
@@ -311,6 +339,20 @@ def install_user_entries(root):
             run(['iconutil','-c','icns',iconset,'-o',resources/'AppIcon.icns'])
 
 
+def install_lan_entry(root):
+    label = LABEL + '.lan'
+    path = Path.home()/'Library/LaunchAgents'/(label+'.plist')
+    log = root/'logs/mihomo-lan.log'
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.touch(mode=0o600, exist_ok=True)
+    plist_write(path, {'Label': label, 'KeepAlive': True, 'ThrottleInterval': 15, 'Umask': 63,
+        'ProgramArguments': [sys.executable, str(REPO/'libexec/macos_lan.py'), str(root)],
+        'StandardOutPath': str(log), 'StandardErrorPath': str(log), 'ProcessType': 'Background'})
+    domain = 'gui/'+str(os.getuid())
+    sp.run(['launchctl', 'bootout', domain+'/'+label], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    run(['launchctl', 'bootstrap', domain, path])
+
+
 def install_tailnet_entry(root):
     # Retry after first login/connection without requiring another installation.
     tailnet_label = LABEL + '.tailnet'
@@ -322,6 +364,7 @@ def install_tailnet_entry(root):
         'StandardOutPath': str(root/'logs/mihomo-tailnet.log'), 'StandardErrorPath': str(root/'logs/mihomo-tailnet.log'), 'Umask': 63})
     sp.run(['launchctl', 'bootout', domain+'/'+tailnet_label], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     run(['launchctl', 'bootstrap', domain, tailnet_agent])
+    install_lan_entry(root)
 
 
 def prepare(root):
@@ -428,10 +471,13 @@ def status(root, service, check=False):
         try:
             cfg=api(root);print('Mihomo:',cfg['mode'],'TUN='+str(cfg['tun']['enable']))
             if cfg.get('external-controller') not in (None,'127.0.0.1:9090'):issues.append('Controller is not loopback-only')
+            if check and not (root/'config/mihomo'/PENDING).exists():
+                issues.extend(magicdns.issues(tailscale_variants.command(root), cfg['tun']['enable'],
+                                              native_dns=tailscale_variants.mode(root) == 'personal'))
         except (OSError,ValueError):issues.append('Mihomo controller is unavailable')
         if not (root/'apps/metacubexd/current/index.html').exists():issues.append('MetaCubeXD is missing')
         if (root/'config/mihomo'/PENDING).exists():
-            print('订阅待配置：编辑 config/mihomo/subscription.url 后运行 wb mihomo update subscription；服务仍可使用。')
+            print('订阅待配置：编辑 config/mihomo/subscription.url 后运行 wb mihomo upgrade subscription；服务仍可使用。')
         try:
             if not dashboard_shared():issues.append('Tailscale dashboard pending: sign in/connect Tailscale; automatic retry every 60s')
         except (OSError,ValueError,sp.SubprocessError,RuntimeError):
@@ -468,7 +514,7 @@ def main():
     if a.action == 'fix' and a.service != 'mihomo':
         p.error('fix 仅用于 mihomo')
     if a.service == 'mihomo' and a.action == 'update' and not a.target:
-        print('用法：wb mihomo update <subscription|core|ui>');return 0
+        print('用法：wb mihomo upgrade <subscription|core|ui>');return 0
     TSBIN = tailscale_variants.binary(root)
     if a.service=='tailscale':
         try:
@@ -482,6 +528,13 @@ def main():
         except PermissionError as error:
             raise RuntimeError('Tailscale 权限不足：' + str(error.filename or '未知路径') +
                                '；请运行 wb tailscale install 修复。') from error
+    if a.action in ('install','apply','update','fix','check','start','restart') and lan.private(root):
+        raise RuntimeError(lan.PRIVATE)
+    if a.action=='update' and a.target=='subscription':
+        reason = lan.paused(root)
+        if reason:
+            print(reason)
+            return 2
     if a.action in ('install','apply','update','fix'):
         if not ensure_yaml(root,a.service,a.action,*([a.target] if a.target else [])):return 0
     if a.action=='install':prepare(root)
@@ -495,8 +548,15 @@ def main():
             from mihomo_updates import update_asset
             update_asset(root,a.target,'macos')
     elif a.action=='expose':
+        ready = lan.maintenance(root)
+        if not ready:return 0
+        token, resumed = ready
         if not ensure_yaml(root,a.service,a.action):return 0
-        expose_dashboard(root)
+        from macos_mihomo_recovery import monitor
+        try:
+            expose_dashboard(root, token)
+        finally:
+            monitor(root, token=token, resumed=resumed)
     elif a.action in ('status','check'):return status(root,a.service,a.action=='check')
     elif a.action=='open':
         query=urllib.parse.urlencode({'hostname':'127.0.0.1','port':'9090','http':'true'})

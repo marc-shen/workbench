@@ -172,14 +172,14 @@ def install(root, name, spec, update=False, migrate_v1=False):
         if not saved or not entry.is_symlink() or entry.resolve() != expected.resolve():
             publish(root, name, spec, binary, installed_version,
                     saved.get('backend', 'existing'), saved.get('installer_sha256'), saved.get('url'))
-        print(f'[SKIP] {name} {installed_version} 已安装；更新请运行 wb {name} update')
+        print(f'[SKIP] {name} {installed_version} 已安装；更新请运行 wb {name} upgrade')
         return
     if name == 'opencode' and not migrate_v1:
         # Check the upstream destination too, even if PATH currently selects V2.
         versions = [installed_version, version(native_path(root, name))]
         if any(v and v.startswith('1.') for v in versions):
             raise RuntimeError('检测到 OpenCode V1；迁移至官方 V2 请显式运行 '
-                               'wb opencode update --migrate-v1（保留原有配置与数据）')
+                               'wb opencode upgrade --migrate-v1（保留原有配置与数据）')
     print(f'[INSTALL] {name}：下载并运行官方安装器（{spec["channel"]}）', flush=True)
     script = download_installer(root, name, spec)
     target = native_path(root, name)
@@ -226,23 +226,23 @@ def inspect(root, name, spec, probe=False):
     if saved and not probe:
         print('版本为上次记录；实时检查请运行 wb ' + name + ' check')
     if name == 'opencode' and installed_version and installed_version.startswith('1.'):
-        print('已有 V1 已保留；迁移请运行 wb opencode update --migrate-v1')
+        print('已有 V1 已保留；迁移请运行 wb opencode upgrade --migrate-v1')
     return int(probe and not ready)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('name', choices=['claude-code', 'opencode', 'codex'])
-    parser.add_argument('action', choices=['install', 'update', 'check', 'list'])
+    parser.add_argument('action', choices=['install', 'upgrade', 'check', 'list'])
     parser.add_argument('--migrate-v1', action='store_true')
     args = parser.parse_args()
-    if args.migrate_v1 and (args.name != 'opencode' or args.action != 'update'):
-        parser.error('--migrate-v1 仅用于 opencode update')
+    if args.migrate_v1 and (args.name != 'opencode' or args.action != 'upgrade'):
+        parser.error('--migrate-v1 仅用于 opencode upgrade')
     root = Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))).expanduser().resolve()
     spec = configuration(args.name)
     if args.action in ('list', 'check'):
         return inspect(root, args.name, spec, probe=args.action == 'check')
-    install(root, args.name, spec, update=args.action == 'update', migrate_v1=args.migrate_v1)
+    install(root, args.name, spec, update=args.action == 'upgrade', migrate_v1=args.migrate_v1)
     return 0
 
 

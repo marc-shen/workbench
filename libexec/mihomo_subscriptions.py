@@ -43,10 +43,12 @@ def validate_document(document, index):
         raise RuntimeError('First subscription must include Clash rules and proxy-groups')
 
 
-def fetch_subscription(url):
+def fetch_subscription(url, guard=None):
     # Retry only transport failures. Parsing and validation happen once,
     # and the caller redacts errors before they reach any logs.
     for attempt in range(3):
+        if guard:
+            guard()
         request=urllib.request.Request(url,headers={'User-Agent':'clash.meta'})
         try:
             with urllib.request.urlopen(request,timeout=30) as reply:
@@ -59,7 +61,7 @@ def fetch_subscription(url):
             time.sleep(attempt+1)
 
 
-def load(folder, refresh=False):
+def load(folder, refresh=False, guard=None):
     import yaml
     source=folder/'subscription.url'
     from mihomo_setup import has_subscription
@@ -76,7 +78,7 @@ def load(folder, refresh=False):
         records=[]
         for index,url in enumerate(urls,1):
             try:
-                document=yaml.safe_load(fetch_subscription(url))
+                document=yaml.safe_load(fetch_subscription(url, guard) if guard else fetch_subscription(url))
             except Exception as error:
                 # Download/parser errors may embed credentials. Only report the ordinal/type.
                 raise RuntimeError(f'Subscription {index} fetch failed ({type(error).__name__}); old configuration retained') from None

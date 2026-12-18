@@ -21,6 +21,9 @@ description = "检查安装状态"
 description = "补齐缺失安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新此软件"
 
 [install]

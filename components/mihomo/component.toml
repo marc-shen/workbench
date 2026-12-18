@@ -17,8 +17,15 @@ description = "列出对象与本机状态"
 [actions.check]
 description = "检查配置和安装状态"
 
+[actions.lan]
+description = "管理 Mac 私密传输与局域网回退"
+platforms = ["macos"]
+arguments = "<on|off|status>"
+targets = ["on", "off", "status"]
+options = { "--target=HOST" = "输入域名或 IP，查看 DNS、路由、接口及 Mihomo 和 Tailscale 处理" }
+
 [actions.fix]
-description = "修复网页；network 修复 Linux DNS 与 TUN 域名分流"
+description = "修复网页，network 检查并恢复 macOS 切网后的连接或修复 Linux DNS 与 TUN 分流"
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 arguments = "[network]"
 targets = ["network"]
@@ -27,6 +34,12 @@ targets = ["network"]
 description = "补齐缺失项目，保留已有安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+arguments = "<subscription|core|ui>"
+targets = ["subscription", "core", "ui"]
+
+[actions.upgrade]
 description = "分别更新订阅、内核或网页界面"
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 arguments = "<subscription|core|ui>"

@@ -3,7 +3,7 @@ _workbench_complete() {
  local current=${COMP_WORDS[COMP_CWORD]} component=${COMP_WORDS[1]-} action=${COMP_WORDS[2]-} values
  local helper=${WORKBENCH_HOME:-${SOFTWARE_HOME:-$HOME/Software}/config/workbench}/bin/workbench
  [[ ! -x ${SOFTWARE_HOME:-$HOME/Software}/bin/workbench ]] || helper=${SOFTWARE_HOME:-$HOME/Software}/bin/workbench
- if [[ $component == self-update ]]; then
+ if [[ $component == self-update || $component == self-upgrade ]]; then
   COMPREPLY=($(compgen -W '--help --plan --json' -- "$current"))
   return
  fi

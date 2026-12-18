@@ -99,7 +99,7 @@ def emacs_action(action, args, repo, root, platform):
     if len(args) > 1 or target not in ('runtime', 'packages', 'service'):
         raise RuntimeError('Emacs targets: runtime packages service')
     if rebuild and (action != 'update' or target != 'runtime' or platform == 'macos'):
-        raise RuntimeError('--rebuild 仅用于 Linux 的 wb emacs update runtime')
+        raise RuntimeError('--rebuild 仅用于 Linux 的 wb emacs upgrade runtime')
     if action == 'list':
         print('runtime: native Emacs\npackages: Lisp packages and native helpers\nservice: launchd/systemd user daemon'); return 0
     if action in ('start', 'stop', 'restart', 'status', 'logs'):
@@ -129,7 +129,7 @@ def emacs_action(action, args, repo, root, platform):
             print('Emacs packages match the installed configuration'); return 0
         if not (Path.home() / '.emacs.d/init.el').is_file():
             raise RuntimeError('Deploy configuration first: workbench profile apply --config-only')
-        code = run('bash', repo / 'libexec/install-emacs-packages.sh')
+        code = run('bash', repo / 'libexec/install-emacs-packages.sh', *(['--upgrade'] if action == 'update' else []))
         if code: return code
         marker.parent.mkdir(parents=True, exist_ok=True)
         directories = sorted(path.name for path in (Path.home() / '.emacs.d/elpa').iterdir() if path.is_dir() and not path.name.startswith('.'))

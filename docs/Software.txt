@@ -43,11 +43,15 @@ Git 插件跟随上游分支，提交 SHA 是安装收据而不是永久限制�
 不要搬动新 Pixi 环境或已编译程序；绝对前缀可能存在于 RPATH、脚本和缓存中。
 
   software-app install fd ripgrep
-  software-app update fd ripgrep
+  software-app update fd ripgrep    # 只检查管理器和指定工具
+  software-app upgrade fd ripgrep   # 升级管理器和指定工具
+  workbench fd update               # 只检查
+  workbench fd upgrade
+  workbench ripgrep upgrade
   software-app list
   workbench system update            # 只检查
   workbench system upgrade           # 执行确认的更新
-  workbench system upgrade --all     # 完整流程
+  workbench system upgrade --all     # 仍跳过 所有 AI 助手、Tailscale 和 Emacs
 
 独立项目工具环境：
   software-app create experiment-tools 1 python numpy scipy

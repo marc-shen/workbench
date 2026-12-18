@@ -239,7 +239,7 @@ def service(root, host, action):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['install', 'update', 'list', 'check', 'apply',
+    parser.add_argument('action', choices=['install', 'upgrade', 'list', 'check', 'apply',
                                          'start', 'stop', 'restart', 'status', 'logs', 'pull'])
     parser.add_argument('model', nargs='?')
     args = parser.parse_args()
@@ -247,8 +247,8 @@ def main():
         parser.error('只有 pull 接受模型名称')
     root = Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))).resolve()
     host = os.environ.get('PROFILE_PLATFORM', 'macos' if platform.system() == 'Darwin' else 'linux')
-    if args.action in ('install', 'update'):
-        install(root, host, args.action == 'update')
+    if args.action in ('install', 'upgrade'):
+        install(root, host, args.action == 'upgrade')
     elif args.action in ('list', 'check'):
         if not binary(root).is_file():
             print('Ollama 未安装；运行 wb ollama install')

@@ -21,6 +21,9 @@ description = "验证命令可运行"
 description = "补齐缺失安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "显式更新版本"
 
 [install]

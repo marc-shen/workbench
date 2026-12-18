@@ -17,11 +17,11 @@ class PrivilegeTests(unittest.TestCase):
 
     def test_deck_only_root_operations_need_authorization(self):
         for component, action, target, expected in (
-                ('tailscale', 'update', '', True), ('tailscale', 'apply', '', True),
+                ('tailscale', 'upgrade', '', True), ('tailscale', 'apply', '', True),
                 ('tailscale', 'install', '', False), ('tailscale', 'check', '', False),
                 ('mihomo', 'apply', '', True), ('mihomo', 'restart', '', False),
-                ('mihomo', 'update', 'core', True), ('mihomo', 'update', 'subscription', False),
-                ('emacs', 'update', 'runtime', False), ('platform', 'install', '', False)):
+                ('mihomo', 'upgrade', 'core', True), ('mihomo', 'upgrade', 'subscription', False),
+                ('emacs', 'upgrade', 'runtime', False), ('platform', 'install', '', False)):
             with self.subTest(component=component, action=action, target=target):
                 step=dict(component=component, action=action, command=[action, target])
                 self.assertEqual(privilege.needs_admin([step], 'steamdeck'), expected)
@@ -67,12 +67,12 @@ class PrivilegeTests(unittest.TestCase):
             with patch.dict(os.environ, SSH_CONNECTION='remote'):
                 with privilege.sudo_session(self.steps, 'steamdeck'):pass
             with patch.dict(os.environ, {}, clear=True):
-                with privilege.sudo_session([dict(component='emacs',action='update')], 'steamdeck'):pass
+                with privilege.sudo_session([dict(component='emacs',action='upgrade')], 'steamdeck'):pass
             run.assert_not_called()
 
     def test_only_core_update_needs_administrator_privileges(self):
         for target in ('core','ui','subscription'):
-            step={'component':'mihomo','action':'update','command':['component.py','mihomo','update',target]}
+            step={'component':'mihomo','action':'upgrade','command':['component.py','mihomo','upgrade',target]}
             self.assertEqual(privilege.needs_admin([step]),target=='core')
 
     def test_one_authentication_and_keepalive_stop_on_failure(self):

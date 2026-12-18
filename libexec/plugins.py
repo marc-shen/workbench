@@ -127,7 +127,7 @@ def main(argv=None):
             temporary.write_text(result.stdout)
             temporary.replace(completions / ('_' + name))
     if failures:
-        print('Failed: ' + ', '.join(failures) + '. Fix the reported cause and rerun workbench <plugin-name> update.', file=sys.stderr)
+        print('Failed: ' + ', '.join(failures) + '. Fix the reported cause and rerun workbench <plugin-name> upgrade.', file=sys.stderr)
     return int(bool(failures))
 
 

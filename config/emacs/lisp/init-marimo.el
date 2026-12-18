@@ -29,10 +29,8 @@ the server listens only on localhost."
 (defcustom init-marimo-browser-function #'browse-url-default-browser
   "Function used to open a marimo editor URL.
 
-The default always uses the operating system's browser.  This deliberately
-bypasses the global `browse-url-browser-function', which this configuration may
-set to embr for ordinary links: marimo is a large interactive web application
-and works better in a native browser."
+By default, open the editor in the system browser independently of
+the global `browse-url-browser-function' setting."
   :type 'function
   :group 'init-marimo)
 

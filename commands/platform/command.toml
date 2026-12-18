@@ -18,4 +18,7 @@ description = "检查配置和安装状态"
 description = "补齐缺失项目，保留已有安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "显式更新已选择的项目"

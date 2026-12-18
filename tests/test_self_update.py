@@ -1,4 +1,4 @@
-"""Public self-update command against local Git remotes; never pull the real checkout."""
+"""Public self-upgrade command against local Git remotes; never pull the real checkout."""
 import json
 import os
 from pathlib import Path
@@ -21,10 +21,10 @@ class SelfUpdateTests(unittest.TestCase):
         self.remote = self.base / 'remote.git'
         self.root = self.base / 'Software'
         self.repo.mkdir()
-        for directory in ('bin', 'lib', 'catalog', 'commands/self-update'):
+        for directory in ('bin', 'lib', 'catalog', 'commands/self-update', 'commands/self-upgrade'):
             shutil.copytree(SOURCE / directory, self.repo / directory, ignore=shutil.ignore_patterns('__pycache__'))
         (self.repo / 'libexec').mkdir()
-        for script in ('self-update.py', 'download_network.py'):
+        for script in ('self-update.py', 'download_network.py', 'update_checks.py'):
             shutil.copy2(SOURCE / 'libexec' / script, self.repo / 'libexec' / script)
         (self.repo / '.gitignore').write_text('__pycache__/\n')
         (self.repo / 'payload').write_text('initial\n')
@@ -58,9 +58,19 @@ class SelfUpdateTests(unittest.TestCase):
                       cwd=self.base, env=dict(os.environ, SOFTWARE_HOME=str(self.root)),
                       capture_output=True, text=True, timeout=20)
 
+    def test_inspection_reports_new_head_without_fetch_or_pull(self):
+        before = self.git(self.repo, 'rev-parse', 'HEAD')
+        expected = self.push_update()
+        result = self.cli('self-update', '--json')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)['items'][0]['latest'], expected)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), before)
+        self.assertEqual(self.git(self.repo, 'rev-parse', 'updates/main'), before)
+        self.assertFalse(self.root.exists())
+
     def test_public_command_fast_forwards_configured_upstream_from_any_cwd(self):
         expected = self.push_update()
-        result = self.cli('self-update')
+        result = self.cli('self-upgrade')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), expected)
         self.assertIn('updates/main', result.stdout)
@@ -69,7 +79,7 @@ class SelfUpdateTests(unittest.TestCase):
         self.assertEqual(self.git(self.repo, 'status', '--porcelain'), '')
         runs = list((self.root / 'data/workbench/runs').glob('*.json'))
         self.assertEqual(json.loads(runs[0].read_text())['status'], 'ok')
-        again = self.cli('self-update')
+        again = self.cli('self-upgrade')
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertIn('已包含上游更新', again.stdout)
 
@@ -77,23 +87,23 @@ class SelfUpdateTests(unittest.TestCase):
         before = self.git(self.repo, 'rev-parse', 'updates/main')
         self.push_update()
         for host in ('macos', 'steamdeck', 'fedora', 'ubuntu', 'debian'):
-            result = self.cli('--platform', host, 'self-update', '--plan', '--json')
+            result = self.cli('--platform', host, 'self-upgrade', '--plan', '--json')
             self.assertEqual(result.returncode, 0, result.stderr)
             steps = json.loads(result.stdout)['steps']
             self.assertEqual(len(steps), 1)
-            self.assertEqual(steps[0]['component'], 'self-update')
-            self.assertEqual(steps[0]['command'][-1], 'update')
+            self.assertEqual(steps[0]['component'], 'self-upgrade')
+            self.assertEqual(steps[0]['command'][-1], 'upgrade')
         self.assertEqual(self.git(self.repo, 'rev-parse', 'updates/main'), before)
         self.assertFalse(self.root.exists())
         for flag in ('--help', 'help'):
-            result = self.cli('self-update', flag)
+            result = self.cli('self-upgrade', flag)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('workbench self-update [--plan', result.stdout)
-            self.assertNotIn('self-update update', result.stdout)
-        self.assertIn('self-update:', self.cli('--complete', 'components').stdout)
-        self.assertIn('self-update:', self.cli('--complete', 'component-groups').stdout)
-        self.assertEqual(self.cli('--complete', 'actions', 'self-update').stdout, '')
-        self.assertNotEqual(self.cli('self-update', '--force').returncode, 0)
+            self.assertIn('workbench self-upgrade [--plan', result.stdout)
+            self.assertNotIn('self-upgrade update', result.stdout)
+        self.assertIn('self-upgrade:', self.cli('--complete', 'components').stdout)
+        self.assertIn('self-upgrade:', self.cli('--complete', 'component-groups').stdout)
+        self.assertEqual(self.cli('--complete', 'actions', 'self-upgrade').stdout, '')
+        self.assertNotEqual(self.cli('self-upgrade', '--force').returncode, 0)
         self.assertFalse(self.root.exists())
 
     def test_local_changes_and_untracked_files_are_preserved_without_fetch(self):
@@ -106,7 +116,7 @@ class SelfUpdateTests(unittest.TestCase):
                 path.write_text('keep my work\n')
                 if staged:
                     self.git(self.repo, 'add', name)
-                result = self.cli('self-update')
+                result = self.cli('self-upgrade')
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('未提交修改', result.stdout + result.stderr)
                 self.assertEqual(path.read_text(), 'keep my work\n')
@@ -127,7 +137,7 @@ class SelfUpdateTests(unittest.TestCase):
         self.push_update()
         self.git(self.repo, 'config', 'pull.rebase', 'true')
         self.git(self.repo, 'config', 'merge.autoStash', 'true')
-        result = self.cli('self-update')
+        result = self.cli('self-upgrade')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('拉取失败', result.stdout + result.stderr)
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), before)
@@ -136,16 +146,16 @@ class SelfUpdateTests(unittest.TestCase):
 
     def test_detached_missing_upstream_and_in_progress_operation_have_clear_errors(self):
         self.git(self.repo, 'checkout', '--detach')
-        self.assertIn('detached HEAD', self.cli('self-update').stdout)
+        self.assertIn('detached HEAD', self.cli('self-upgrade').stdout)
         self.git(self.repo, 'checkout', 'main')
         self.git(self.repo, 'branch', '--unset-upstream')
-        self.assertIn('上游', self.cli('self-update').stdout)
+        self.assertIn('上游', self.cli('self-upgrade').stdout)
         (self.repo / '.git/rebase-merge').mkdir()
-        self.assertIn('未完成的 Git 操作', self.cli('self-update').stdout)
+        self.assertIn('未完成的 Git 操作', self.cli('self-upgrade').stdout)
 
     def test_source_archive_reports_git_requirement(self):
         shutil.rmtree(self.repo / '.git')
-        result = self.cli('self-update')
+        result = self.cli('self-upgrade')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Git 检出目录', result.stdout)
 
@@ -160,7 +170,7 @@ class SelfUpdateTests(unittest.TestCase):
         shim.chmod(0o755)
         from unittest.mock import patch
         with patch.dict(os.environ, PATH=str(self.base) + os.pathsep + os.environ['PATH']):
-            result = self.cli('self-update')
+            result = self.cli('self-upgrade')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('[RETRY]', result.stdout)
         self.assertIn('未提交修改', result.stdout)
@@ -170,7 +180,7 @@ class SelfUpdateTests(unittest.TestCase):
     def test_unreachable_remote_keeps_checkout(self):
         before = self.git(self.repo, 'rev-parse', 'HEAD')
         self.git(self.repo, 'remote', 'set-url', 'updates', str(self.base / 'missing.git'))
-        result = self.cli('self-update')
+        result = self.cli('self-upgrade')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('拉取失败', result.stdout)
         self.assertEqual(self.git(self.repo, 'rev-parse', 'HEAD'), before)
@@ -180,20 +190,20 @@ class SelfUpdateTests(unittest.TestCase):
         self.git(self.repo, 'worktree', 'add', '-b', 'linked', str(linked))
         self.git(linked, 'branch', '--set-upstream-to=updates/main')
         expected = self.push_update()
-        result = self.cli('self-update', repo=linked)
+        result = self.cli('self-upgrade', repo=linked)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git(linked, 'rev-parse', 'HEAD'), expected)
 
     def test_next_invocation_uses_the_updated_entry_point(self):
         (self.writer / 'bin/workbench').write_text('print("UPDATED_WORKBENCH")\n')
         self.push_update()
-        result = self.cli('self-update')
+        result = self.cli('self-upgrade')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.cli('--version').stdout.strip(), 'UPDATED_WORKBENCH')
 
     def test_bash_completes_self_update_flags_for_wb(self):
         script = '''source "$1"
-COMP_WORDS=(wb self-update --)
+COMP_WORDS=(wb self-upgrade --)
 COMP_CWORD=2
 _workbench_complete
 printf '%s\\n' "${COMPREPLY[@]}"

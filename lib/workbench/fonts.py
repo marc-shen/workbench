@@ -81,7 +81,7 @@ def font_action(action, args, repo, platform):
             suffix = '；已是最新版本' if action == 'outdated' else ''
             console.status('OK', f'{name}：{versions[name]}{suffix}', 'ok')
     if available:
-        console.print('安装字体更新：workbench font update')
+        console.print('安装字体更新：workbench font upgrade')
     if len(installed_names) != len(names):
         console.print('补齐字体：workbench font install')
     if action in ('list', 'check'):

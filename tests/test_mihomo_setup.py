@@ -32,6 +32,7 @@ class SetupTests(SetupFixture, unittest.TestCase):
     def test_generated_dns_uses_real_ips_even_with_legacy_subscription_and_overrides(self):
         ui=self.root/'apps/metacubexd/current';ui.mkdir(parents=True)
         (ui/'index.html').touch()
+        self.enterContext(patch.object(mac, 'magicdns_device', return_value='utun9'))
         legacy_dns={'enhanced-mode':'fake-ip','fake-ip-range':'198.18.0.1/16',
                     'fake-ip-range6':'fdfe:dcba:9876::1/64','fake-ip-filter':['*.lan'],
                     'fake-ip-filter-mode':'blacklist','fake-ip-ttl':1,
@@ -57,7 +58,8 @@ class SetupTests(SetupFixture, unittest.TestCase):
                     self.assertEqual(json.loads((ui/'workbench-dns.json').read_text())['dns']['enhanced-mode'],
                                      'redir-host')
                     self.assertFalse(any(key.startswith('fake-ip-') for key in dns))
-                    self.assertEqual(dns['nameserver-policy']['+.ts.net'],'100.100.100.100')
+                    device = 'utun9' if builder == mac.refresh else 'tailscale0'
+                    self.assertEqual(dns['nameserver-policy']['+.ts.net'], 'udp://100.100.100.100:53#'+device)
                     for resolver in DEFAULT_NAMESERVERS:
                         self.assertEqual(dns['nameserver'].count(resolver),1)
                     self.assertNotIn('+.bnu.edu.cn',dns['nameserver-policy'])

@@ -16,7 +16,12 @@
         '(("gnu" . "https://mirrors.tuna.tsinghua.edu.cn/elpa/gnu/")
           ("nongnu" . "https://mirrors.tuna.tsinghua.edu.cn/elpa/nongnu/")
           ("melpa" . "https://mirrors.tuna.tsinghua.edu.cn/elpa/melpa/"))))
-(let* ((result (my-install-packages--run))
+(let* ((result (if (equal (getenv "WORKBENCH_EMACS_PACKAGE_ACTION") "upgrade")
+                   (my-package--merge-results
+                    (my-package--upgrade-archive-packages)
+                    (my-package--upgrade-vc-packages)
+                    (my-install-packages--run))
+                 (my-install-packages--run)))
        (failures (plist-get result :failures)))
   (princ (my-package--format-summary "Profile package installation" result))
   (when failures

@@ -18,6 +18,9 @@ description = "验证并应用 CERNET 联合镜像"
 [actions.apply]
 description = "验证并应用 CERNET 联合镜像"
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "检测 CERNET 联合镜像并刷新元数据"
 [actions.restore]
 description = "恢复首次换源前的配置"

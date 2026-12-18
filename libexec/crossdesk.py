@@ -225,7 +225,7 @@ def install(root, host, update=False):
     if ready and host == 'steamdeck':
         write_launcher((root / 'apps/crossdesk/current').resolve(), migrate=True)
     if ready and not update:
-        print('[SKIP] CrossDesk 已安装；更新请运行 wb crossdesk update')
+        print('[SKIP] CrossDesk 已安装；更新请运行 wb crossdesk upgrade')
         return
     print('[CROSSDESK 1/4] 获取官方 GitHub 最新正式版', flush=True)
     release = latest()

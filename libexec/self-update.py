@@ -18,15 +18,15 @@ def git(repo, *args):
 
 def checkout(repo):
     if not (repo / '.git').exists():
-        raise RuntimeError('self-update 需要 Git 检出目录；当前为源码包，请使用 git clone 安装 Workbench。')
+        raise RuntimeError('self-upgrade 需要 Git 检出目录；当前为源码包，请使用 git clone 安装 Workbench。')
     if Path(git(repo, 'rev-parse', '--show-toplevel')).resolve() != repo.resolve():
         raise RuntimeError('当前 Workbench 目录不是 Git 仓库根目录，停止更新。')
     for operation in ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer'):
         path = Path(git(repo, 'rev-parse', '--git-path', operation))
         if (path if path.is_absolute() else repo / path).exists():
-            raise RuntimeError('仓库中有未完成的 Git 操作，请先完成或中止，再运行 wb self-update。')
+            raise RuntimeError('仓库中有未完成的 Git 操作，请先完成或中止，再运行 wb self-upgrade。')
     if git(repo, 'status', '--porcelain', '--untracked-files=all'):
-        raise RuntimeError('Workbench 有本地未提交修改或未跟踪文件，请先提交或移至仓库外，再运行 wb self-update；不会自动 stash 或 reset。')
+        raise RuntimeError('Workbench 有本地未提交修改或未跟踪文件，请先提交或移至仓库外，再运行 wb self-upgrade；不会自动 stash 或 reset。')
     try:
         branch = git(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD')
     except RuntimeError as error:
@@ -59,7 +59,7 @@ def update(repo):
         if not result.returncode or not transport_error(result.stderr):
             break
     if result.returncode:
-        raise RuntimeError('拉取失败。请检查上方 Git 提示中的网络、认证或分支分叉问题；解决后重跑 wb self-update。')
+        raise RuntimeError('拉取失败。请检查上方 Git 提示中的网络、认证或分支分叉问题；解决后重跑 wb self-upgrade。')
     after = git(repo, 'rev-parse', 'HEAD')
     if before == after:
         print('[OK] 已包含上游更新：' + after[:12])
@@ -70,9 +70,9 @@ def update(repo):
 
 if __name__ == '__main__':
     try:
-        if sys.argv[1:] != ['update']:
-            raise RuntimeError('用法：wb self-update [--plan]')
+        if sys.argv[1:] != ['upgrade']:
+            raise RuntimeError('用法：wb self-upgrade [--plan]')
         raise SystemExit(update(REPO))
     except (RuntimeError, OSError) as error:
-        print('self-update: ' + str(error), file=sys.stderr)
+        print('self-upgrade: ' + str(error), file=sys.stderr)
         raise SystemExit(1)

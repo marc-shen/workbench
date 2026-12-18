@@ -1,6 +1,6 @@
 schema = 1
 name = "self-update"
-description = "快进拉取 Workbench 自身更新"
+description = "检查 Workbench 自身更新"
 kind = "command"
 platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
 requires = []
@@ -9,4 +9,4 @@ arguments = ""
 implicit_action = "update"
 
 [actions.update]
-description = "拉取当前分支的上游更新，保留本地修改"
+description = "只比较当前分支与上游版本，不拉取"

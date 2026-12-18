@@ -16,6 +16,9 @@ description = "查看全部 AI 编程助手的安装状态"
 description = "安装全部 AI 编程助手，跳过已有可用安装"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新全部 AI 编程助手"
 
 [actions.check]

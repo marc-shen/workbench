@@ -11,11 +11,16 @@ import time
 from . import engine, registry
 from .ui import Console
 
-SCHEMA = 1
+SCHEMA = 2
 SELECTED = {'update', 'missing'}
 UNRESOLVED = {'unknown', 'manual'}
 LABELS = {'update':'可更新','missing':'未安装','current':'无需更新','ahead':'已安装较新版本',
           'unknown':'未能确定','manual':'手动维护'}
+
+
+def separate_components(components):
+    """Keep the explicit AI upgrade group and system exclusions in sync."""
+    return {'emacs', 'tailscale', 'ai-agent', *components.get('ai-agent', {}).get('members', [])}
 
 
 def profile_name(args, platform):
@@ -28,26 +33,27 @@ def candidates(components, profile, repo, platform):
     from .cli import load_profile
     spec=load_profile(repo,profile)
     if platform not in spec['platforms']:raise RuntimeError(profile+' 不支持当前平台')
+    separate = separate_components(components)
     items=[]; seen=set(); providers=set()
     def add(name,args):
         entry=components[name]
         if entry.get('kind')=='group':
             for member in entry['members']:add(member,args)
             return
-        if not registry.supported(entry,'update',platform):return
+        if 'update' not in entry['actions'] or not registry.supported(entry,'update',platform):return
         arguments=list(args)
         if name=='mihomo' and not arguments:arguments=['subscription']
         key=name+(':'+arguments[0] if arguments and not arguments[0].startswith('-') else '')
         if key in seen:return
         seen.add(key)
-        items.append(dict(id=key,component=name,args=arguments))
+        items.append(dict(id=key,component=name,args=arguments,separate=name in separate))
         install=entry.get('install',{})
         providers.update(p for p in [install.get('provider'),*install.get('providers',[]),
                          *install.get('providers_by_platform',{}).get(platform,[])] if p in ('uv','pixi'))
     for entry in spec['install']:
-        if entry['action'] in ('install','update'):
+        if entry['action'] in ('install','update','upgrade'):
             add(entry['component'],entry.get('args',[]))
-    return [dict(id='providers:'+p,component='providers',args=[p]) for p in sorted(providers)]+items
+    return [dict(id='providers:'+p,component='providers',args=[p],separate=False) for p in sorted(providers)]+items
 
 
 def catalog_signature(items, components):
@@ -92,9 +98,7 @@ def save(path, report):
     finally:Path(name).unlink(missing_ok=True)
 
 
-def scan(components, repo, root, platform, profile, *, checker=None, progress=True):
-    items=candidates(components,profile,repo,platform)
-    before=snapshot(root)
+def inspect_items(items, components, repo, root, platform, *, checker=None, progress=True):
     sys.path.insert(0,str(repo/'libexec'))
     if checker is None:
         from update_checks import Checker
@@ -112,34 +116,126 @@ def scan(components, repo, root, platform, profile, *, checker=None, progress=Tr
             return dict(item,status='unknown',current='-',latest='-',reason=reason)
     results={}
     console=Console(sys.stderr)
+    live = progress and sys.stderr.isatty() and os.environ.get('TERM') != 'dumb'
+    if progress:
+        console.heading(f'正在检查 {len(items)} 项更新')
     with ThreadPoolExecutor(max_workers=4) as pool:
-        pending={pool.submit(inspect,item):item for item in items}
+        pending = [pool.submit(inspect, item) for item in items]
         for future in as_completed(pending):
-            result=future.result(); results[result['id']]=result
-            if progress:console.status('CHECK',f'{len(results)}/{len(items)} '+result['id']+'：'+LABELS[result['status']])
+            result = future.result()
+            results[result['id']] = result
+            if live:
+                print(f'\r  {len(results)}/{len(items)}  {result["id"]}\033[K', end='', file=sys.stderr, flush=True)
+    if live:
+        print('\r\033[K', end='', file=sys.stderr, flush=True)
+    return [results[item['id']] for item in items]
+
+
+def scan(components, repo, root, platform, profile, *, checker=None, progress=True):
+    items=candidates(components,profile,repo,platform)
+    before=snapshot(root)
+    rows = inspect_items(items, components, repo, root, platform, checker=checker, progress=progress)
     if snapshot(root)!=before:
         raise RuntimeError('检查期间安装状态发生变化；请等待其他更新结束后重新运行 wb system update')
     report=dict(schema=SCHEMA,platform=platform,prefix=str(root),profile=profile,checked_at=time.time(),
-                catalog=catalog_signature(items,components),snapshot=before,items=[results[item['id']] for item in items])
+                catalog=catalog_signature(items,components),snapshot=before,items=rows)
+    if any(row['component'] in components.get('ai-agent', {}).get('members', []) for row in rows):
+        report['agent_group'] = 'ai-agent'
     save(report_path(root,platform,profile),report)
     return report
 
 
+def upgrade_command(row):
+    if row['component'] == 'self-update':
+        return 'wb self-upgrade'
+    return ' '.join(['wb', row['component'], 'upgrade', *row['args']])
+
+
+def detail(row):
+    current, latest = (str(row[key]) for key in ('current', 'latest'))
+    def short(value):
+        return value[:12] if len(value) > 24 else value
+    status = row['status']
+    if status == 'update' and current != latest:
+        return f'{short(current)} → {short(latest)}'
+    if status == 'missing':
+        return f'未安装 → {short(latest)}'
+    if status in UNRESOLVED or status == 'update':
+        return row.get('reason') or LABELS[status]
+    if row['id'] == 'emacs:packages':
+        return row['reason']
+    return '  '.join(part for part in (short(current) if current != '-' else '', LABELS[status]) if part)
+
+
 def show(report, *, as_json=False):
     if as_json:
-        print(json.dumps(report,ensure_ascii=False,indent=2));return
-    console=Console()
-    console.title('更新检查：'+report['profile'])
-    for result in report['items']:
-        current,latest=result['current'],result['latest']
-        if len(current)>24:current=current[:12]
-        if len(latest)>24:latest=latest[:12]
-        console.table([(result['id'],f'[{LABELS[result["status"]]}] {current} → {latest}'+
-                        ('；'+result['reason'] if result.get('reason') else ''))])
-    chosen=sum(item['status'] in SELECTED for item in report['items'])
-    unknown=sum(item['status'] in UNRESOLVED for item in report['items'])
-    console.print(f'可执行更新 {chosen} 项；未能确定或手动维护 {unknown} 项。本次仅检查，未执行安装、编译或服务重启。')
-    console.print('执行已确认的更新：wb system upgrade'+(' '+report['profile'] if report['profile'] not in ('workstation',report['platform']) else ''))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
+    console = Console()
+    system = 'profile' in report
+    rows = report['items']
+    regular = [r for r in rows if not r.get('separate')]
+    chosen = [r for r in regular if r['status'] in SELECTED]
+    unknown = [r for r in regular if r['status'] in UNRESOLVED]
+    separate = [r for r in rows if r.get('separate')]
+    available = '可升级或补装' if any(r['status'] == 'missing' for r in chosen) else '可升级'
+    for title, group in [(available, chosen), ('需要确认', unknown), ('单独升级', separate)]:
+        if not group:
+            continue
+        console.heading(f'{title} ({len(group)})')
+        console.table([(r['id'], detail(r) + ('  ·  ' + upgrade_command(r)
+                        if group is separate or (not system and group is chosen) else '')) for r in group], versions=True)
+    if report.get('agent_group') == 'ai-agent':
+        console.print('  升级全部 AI 助手  ' + console.style('wb ai-agent upgrade', 'ok'))
+    current = [r for r in regular if r['status'] not in SELECTED | UNRESOLVED]
+    if not system and current:
+        console.heading('无需升级')
+        console.table([(r['id'], detail(r).removesuffix('  无需更新')) for r in current])
+    if system:
+        console.heading('检查完成')
+        console.print(f'  共 {len(rows)} 项，{len(current)} 项无需升级，{len(chosen)} 项可执行，'
+                      f'{len(unknown)} 项待确认，{len(separate)} 项单独管理')
+        if chosen:
+            default = report['platform'] if report['platform'] in ('macos', 'steamdeck') else 'workstation'
+            suffix = '' if report['profile'] == default else ' ' + report['profile']
+            console.print('  ' + console.style('wb system upgrade' + suffix, 'ok'))
+    console.print(console.style('  仅检查，未安装或重启服务。', 'dim'))
+
+
+def preview(items, root, platform, as_json):
+    if as_json:
+        print(json.dumps(dict(platform=platform, prefix=str(root), checks=items, steps=[]), ensure_ascii=False, indent=2))
+    else:
+        console = Console()
+        console.heading('仅预览检查范围')
+        console.table([(i['id'], '单独升级' if i.get('separate') else '只读检查') for i in items])
+    return 0
+
+
+def run_component(name, args, components, repo, root, platform, *, plan_only=False, as_json=False):
+    spec = components[name]
+    if not registry.supported(spec, 'update', platform):
+        raise RuntimeError(f'{name} update is not supported on {platform}')
+    if any(arg.startswith('-') for arg in args) or (len(args) > 1 and name != 'providers'):
+        raise RuntimeError('update 仅检查版本，安装选项请用于 upgrade')
+    if spec.get('kind') == 'group':
+        if args:
+            raise RuntimeError(name + ' update takes no targets or member-specific options')
+        pairs = [(member, []) for member in spec['members']]
+    elif name == 'providers':
+        pairs = [(name, [target]) for target in dict.fromkeys(args or ['uv', 'pixi'])]
+    else:
+        pairs = [(name, args or (['runtime'] if name == 'emacs' else []))]
+    items = [dict(id=':'.join([component, *targets]), component=component, args=targets)
+             for component, targets in pairs]
+    if plan_only:
+        return preview(items, root, platform, as_json)
+    rows = inspect_items(items, components, repo, root, platform, progress=not as_json)
+    report = dict(platform=platform, prefix=str(root), items=rows)
+    if name == 'ai-agent':
+        report['agent_group'] = name
+    show(report, as_json=as_json)
+    return 2 if any(row['status'] in UNRESOLVED for row in rows) else 0
 
 
 def load_report(components, repo, root, platform, profile):
@@ -163,23 +259,25 @@ def load_report(components, repo, root, platform, profile):
 
 
 def selected_steps(report, items, components, repo, root, platform):
+    separate = separate_components(components)
     selected={row['id'] for row in report['items'] if row['status'] in SELECTED}
     # Reconstruct commands from the current registry. Never execute stored argv.
     steps=[];seen=set();checks=[]
     for item in items:
-        if item['id'] not in selected:continue
+        if item['id'] not in selected or item['component'] in separate:continue
         name=item['component'];args=item['args']
-        for step in engine.plan(components,name,'update',args,repo,root,platform):
+        for step in engine.plan(components,name,'upgrade',args,repo,root,platform):
+            if step['component'] in separate:continue
+            if (step['component'] == 'providers' and step['action'] == 'install'
+                    and 'providers:' + step['command'][-1] in selected):
+                # Provider upgrades are ordered before all consumers.
+                continue
             key=(step['component'],step['action'],tuple(step['command']))
             if key in seen:continue
             seen.add(key)
-            if platform=='steamdeck' and os.environ.get('SSH_CONNECTION') and (
-                    step['component']=='tailscale' and step['action']=='update'):
-                step.update(deferred_reason='需在 Steam Deck 本机终端更新 Tailscale，避免中断 SSH',
-                            manual_command=['wb','tailscale','update'])
             steps.append(step)
         if 'check' in components[name]['actions']:
-            target=args if name in ('emacs','providers') else ['--probe'] if components[name].get('install',{}).get('kind')=='language-server' else []
+            target=args if name == 'providers' else ['--probe'] if components[name].get('install',{}).get('kind')=='language-server' else []
             checks.extend(engine.plan(components,name,'check',target,repo,root,platform,dependencies=False))
     for step in checks:
         key=(step['component'],step['action'],tuple(step['command']))
@@ -192,25 +290,35 @@ def run(action, args, components, repo, root, platform, *, plan_only=False, as_j
     if action=='update':
         if plan_only:
             items=candidates(components,profile,repo,platform)
-            if as_json:print(json.dumps(dict(platform=platform,prefix=str(root),checks=items,steps=[]),ensure_ascii=False,indent=2))
-            else:Console().print('只检查以下组件的版本，不执行更新：\n  '+'\n  '.join(item['id'] for item in items))
-            return 0
-        report=scan(components,repo,root,platform,profile)
+            return preview(items, root, platform, as_json)
+        report=scan(components,repo,root,platform,profile,progress=not as_json)
         show(report,as_json=as_json)
         return 2 if any(item['status'] in UNRESOLVED for item in report['items']) else 0
     report,items=load_report(components,repo,root,platform,profile)
     steps=selected_steps(report,items,components,repo,root,platform)
-    if plan_only:
-        if as_json:print(json.dumps(dict(platform=platform,prefix=str(root),steps=steps),ensure_ascii=False,indent=2))
-        else:
-            Console().status('PLAN',f'{len(steps)} 个步骤，仅包含确认有变化的软件及其依赖/检查；未执行')
-            Console().table([(step['component'],step['action']) for step in steps])
+    separate = separate_components(components)
+    eligible = {i['id'] for i in items if i['component'] not in separate}
+    regular = [r for r in report['items'] if r['id'] in eligible]
+    pending = any(r['status'] in UNRESOLVED for r in regular)
+    chosen = [r for r in regular if r['status'] in SELECTED]
+    console = Console()
+    if plan_only and as_json:
+        print(json.dumps(dict(platform=platform, prefix=str(root), steps=steps), ensure_ascii=False, indent=2))
         return 0
-    pending=any(item['status'] in UNRESOLVED for item in report['items'])
     if not steps:
-        Console().print('没有已确认需要执行的更新。'+('部分项目仍需手动检查。' if pending else ''))
-        return 2 if pending else 0
-    Console().print('执行最近检查确认的更新；不会执行未知项目、配置部署或整机服务启动。')
+        console.heading('没有已确认需要执行的更新')
+        if pending:
+            console.print('  部分项目仍需手动检查。')
+        return 2 if pending and not plan_only else 0
+    console.heading(('升级预览' if plan_only else '即将升级或补装') + f' ({len(chosen)})')
+    console.table([(r['id'], detail(r)) for r in chosen], versions=True)
+    if plan_only:
+        for action, title in [('install', '准备依赖'), ('check', '升级后验证')]:
+            group = [engine.step_label(step) for step in steps if step['action'] == action]
+            if group:
+                console.table([(title, '  '.join(group))])
+        console.print(console.style(f'  共 {len(steps)} 步，仅预览，未执行。', 'dim'))
+        return 0
     def precondition():
         latest,_=load_report(components,repo,root,platform,profile)
         if latest['checked_at']!=report['checked_at']:

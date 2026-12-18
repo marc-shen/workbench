@@ -25,7 +25,7 @@ wb tailscale install --mode=server    # tailscaled 系统服务
 ```
 
 新机非交互安装默认 `personal`。已有安装会自动识别并保留原模式，包括停止运行的 Homebrew 服务；
-成功安装后记录到 `~/Software/config/tailscale/macos-mode.json`。后续 install/update/apply、
+成功安装后记录到 `~/Software/config/tailscale/macos-mode.json`。后续 install/upgrade/apply、
 start/stop/restart、show/set 以及 Mihomo 页面转发都使用所选版本，不会自动迁移或并行运行两个版本。
 `--mode` 只用于 install，Tab 补全也提供两个选项。
 
@@ -50,20 +50,20 @@ Finder 的 `~/Applications/Mihomo.app` 打开同一网页。
 成功后停用其登录项和系统 helper，避免两个 TUN 接管网络。不会卸载 Clash Verge。
 新机无需提前提供订阅。install/apply 会安装核心、网页、系统服务和每日更新任务，创建权限 600 的
 `~/Software/config/mihomo/subscription.url`。未配置订阅时页面可用，使用 DIRECT 模式，关闭 TUN 和 DNS 接管。
-填入订阅后运行 `wb mihomo update subscription`；首次有效订阅通过验证和热加载后启用规则模式及 TUN。
+填入订阅后运行 `wb mihomo upgrade subscription`；首次有效订阅通过验证和热加载后启用规则模式及 TUN。
 
 更新入口按对象分开：
 
 ```sh
-wb mihomo update subscription  # 下载订阅、合并本机覆盖、验证并热加载
-wb mihomo update core          # 校验并更新 Mihomo 内核，运行中的服务会重启
-wb mihomo update ui            # 更新 MetaCubeXD，保留 DNS 显示兼容层；刷新网页生效
+wb mihomo upgrade subscription  # 下载订阅、合并本机覆盖、验证并热加载
+wb mihomo upgrade core          # 校验并更新 Mihomo 内核，运行中的服务会重启
+wb mihomo upgrade ui            # 更新 MetaCubeXD，保留 DNS 显示兼容层；刷新网页生效
 ```
 
-不带目标的 `wb mihomo update` 只显示用法，不执行更新。每日任务显式调用 `update subscription`。
+不带目标的 `wb mihomo upgrade` 只显示用法，不执行更新。每日任务显式调用 `upgrade subscription`。
 内核和界面按 `components/mihomo/component.toml` 固定版本与 SHA256 更新，不自动追踪上游 latest。
 界面在独立目录完成解包、兼容性检查后切换，不拉取订阅或重启内核；不兼容时保留旧界面。
-网页内的“更新控制面板”会提示执行 `wb mihomo update ui`，避免内核直接下载上游界面覆盖 DNS 兼容补丁。
+网页内的“更新控制面板”会提示执行 `wb mihomo upgrade ui`，避免内核直接下载上游界面覆盖 DNS 兼容补丁。
 如果更新前端后又显示 `fake-ip`、DNS 列表为空或页面资源损坏，运行 `wb mihomo fix`。
 命令对照经过 SHA256 校验的仓库固定版本检查完整网页和已保存配置的 DNS 快照，自动恢复兼容层及更新保护。
 修复候选在独立目录验证，成功后才切换；旧目录保留，文件不可读时也无需修改 root 所有的旧文件。
@@ -85,7 +85,7 @@ https://example.net/extra-clash-subscription
 
 第一个必须是包含 `proxies`、`proxy-groups` 和 `rules` 的完整 Clash YAML；后续订阅可以是
 完整 Clash YAML 或仅含 `proxies` 的节点 YAML。暂不转换 Base64/分享链接列表。
-保存后运行 `workbench mihomo update subscription`，会一次性拉取所有源、验证并热加载。任一源失败时，
+保存后运行 `workbench mihomo upgrade subscription`，会一次性拉取所有源、验证并热加载。任一源失败时，
 整套旧配置保留。不要直接编辑生成的 `config.yaml`。
 
 每个源生成一个 Mihomo **本地文件代理提供者**，后台统一管理远程更新。原主订阅的策略组
@@ -98,13 +98,13 @@ https://example.net/extra-clash-subscription
 
 规则按原顺序的连续同策略段生成 inline 规则提供者，网页可查看；一个订阅可对应多个
 规则提供者。`workbench-global-override-*` 是全局覆盖，`workbench-subscription-*`
-是订阅规则。修改本机覆盖后运行 `workbench mihomo update subscription`，不要编辑生成的 config.yaml。
+是订阅规则。修改本机覆盖后运行 `workbench mihomo upgrade subscription`，不要编辑生成的 config.yaml。
 额外来源的原生 inline/HTTP 规则提供者会保留并隔离命名；HTTP 提供者仍由核心独立更新。
 额外来源若引用本地规则文件、动态代理提供者或 sub-rules，会明确拒绝自动合并，保留旧配置。
 
 网页可查看、测速及重新载入本地代理提供者；这些提供者的“更新”按钮不会下载远程订阅。
 生成的 inline 规则提供者随主配置更新，没有独立远程更新任务。
-远程更新使用 `workbench mihomo update subscription` 或每日任务，保证节点、组和规则使用同一批快照。
+远程更新使用 `workbench mihomo upgrade subscription` 或每日任务，保证节点、组和规则使用同一批快照。
 快照在 `config/mihomo/subscriptions/`，本机源缓存为 `subscriptions.json`；均为私密数据，
 不进入 Git。Mac 保留当前和前一批提供者文件，便于配置加载失败时恢复。
 
@@ -112,14 +112,14 @@ https://example.net/extra-clash-subscription
 | --- | --- | --- |
 | `install` | 安装核心、网页，准备配置和每日更新任务 | 按模式安装官网图形版或 formula 系统服务 |
 | `apply` | 安装并启动系统后台，需要管理员授权 | 图形版打开应用授权；服务器版启动服务并显示首次登录链接 |
-| `update` | 更新订阅，验证后通过 API 热加载，失败保留/恢复旧配置 | 更新已选版本；服务器版升级后重启服务 |
+| `update` | 比较订阅内容或固定版本，保持现有配置 | 检查所选版本 |
+| `upgrade` | 更新订阅，验证后通过 API 热加载，失败保留/恢复旧配置 | 更新已选版本；服务器版升级后重启服务 |
 | `start / stop / restart` | 控制 LaunchDaemon，需要管理员授权 | 图形版连接/断开 VPN；服务器版控制 LaunchDaemon，保留身份 |
 | `status / check` | 查看核心、TUN、网页及定时任务 | 检查客户端状态；图形版还检查 exit-node 与 TUN 冲突 |
 | `open / logs` | 打开网页 / 读取核心日志 | 图形版打开应用/统一日志；服务器版管理网页/tailscaled.log |
 | `show / set` | — | 查看或修改 DNS、子网路由、提供出口、使用出口节点 |
 
-`update` 当前仅更新 Mihomo 订阅；核心和网页版本由组件 TOML 固定，升级组件版本后重新
-install/apply 部署。Tailscale 已安装时 install 不重复安装；DNS/出口默认值仅首次初始化，之后保留用户选择；显式 update
+`wb mihomo upgrade` 需要指定 `subscription`、`core` 或 `ui`。内核和网页版本由组件 TOML 固定。Tailscale 已安装时 install 不重复安装；DNS/出口默认值仅首次初始化，之后保留用户选择；显式 upgrade
 才更新。已加载 daemon 的 `Stopped` 表示用户主动断开，check 不会擅自连接；
 服务器版 `wb tailscale stop` 停止系统服务，check 会提示未加载；图形版仅断开 VPN。
 start/restart 不重置网络偏好。
@@ -152,17 +152,31 @@ wb tailscale set --accept-routes=true     # 接受子网路由，不必启用出
 提供出口仍需 Tailnet 管理端批准，其他设备不会因此自动切换出口。使用出口与提供出口不能同时启用。
 设置通过原生 `tailscale set` 生效，不注销、不重启 daemon，不清空其他偏好。
 
-首次运行新版 install/apply（Deck 为 apply/update），或首次运行 `set`，会初始化上述三个默认值。
+首次运行新版 install/apply（Deck 为 apply/upgrade），或首次运行 `set`，会初始化上述三个默认值。
 已有安装也会在第一次初始化时关闭这三项；`set` 显式指定的值优先。
 成功后在 `Software/config/tailscale/defaults-applied.json` 记录服务器版初始化标记；
 图形版单独使用 `personal-defaults-applied.json`，待应用可连接后初始化，旧服务的标记不会使图形版跳过默认设置。
 实际选择由 Tailscale 自己持久保存。
-后续 install/update/apply 不再覆盖设置，单独修改 DNS 也不会改变出口选择。
+后续 install/upgrade/apply 不再覆盖设置，单独修改 DNS 也不会改变出口选择。
 首次登录明确传递这几个值，避免 `tailscale up` 的默认 DNS 设置将其改回 true。
-新默认值仅在运行上述配置命令后生效，更新 Workbench 源码本身不会修改正在运行的网络。
+更新 Workbench 源码不会更改 Tailscale 的 DNS 偏好。
 
-开源 macOS daemon 不会因此自动改写系统 DNS；此选项管理 Tailscale 的 DNS 接受偏好。
-Mihomo 已有的 `*.ts.net` DNS 转发和系统 DNS 配置保持独立。
+### MagicDNS 与 Mihomo
+
+在 Tailnet 已启用 MagicDNS 时，图形版可用 `wb tailscale set --accept-dns=true`
+接受系统分域解析和搜索域，随后可用设备短名。若 Tailnet 另有全局 DNS 策略，
+开启此选项也会接受该策略。用 `wb tailscale set --accept-dns=false` 恢复默认选择。
+开源 macOS daemon 不会自动配置系统 DNS。
+
+两个开关状态下，Mihomo 都把 `*.ts.net` 查询交给 `100.100.100.100`，并显式绑定
+Tailscale 接口。启用 TUN 时，即使关闭 `accept-dns`，仍可使用设备完整域名。
+已有的 tailnet LaunchAgent 每 60 秒核对路由和本机 Tailscale 地址。接口编号变化时，
+它会热加载配置并保留当前模式和 TUN 开关。检测到断开或无法确认路由归属时，
+Mihomo 对该后缀返回 REFUSED，待重新识别后恢复转发。
+
+`wb mihomo check` 从当前 Tailnet 选取一台设备，将 Mihomo 的 A 记录与其 Tailscale IPv4
+比对。TUN 或系统 DNS 接管开启时还会验证系统完整域名解析，使用原生搜索域时会验证短名。
+检查不会修改网络偏好。Tailscale 未连接或 Tailnet 已关闭 MagicDNS 时会提示跳过。
 
 ### 日常使用：Mihomo 上网，Tailscale 访问远端局域网
 
@@ -204,6 +218,30 @@ Mihomo 的 DNS 地址 `198.18.0.2` 被送入 Tailscale 隧道，导致网页无�
 Mac 没有移植 Steam Deck 的离线/认证门户状态机。遇到认证 Wi-Fi，可在网页关闭 TUN 完成认证后
 重新打开；关闭 TUN 不会停止网页和核心。订阅更新不会覆盖当前网页选择的 mode/TUN 状态。
 
+### Wi-Fi 切换后的网页恢复
+
+相机热点、私密局域网和双网卡场景已启用[局域网回退](macos-lan-fallback.md)。
+连接传输网络后可运行 `wb mihomo lan on` 暂停工作台的 Mihomo 联网维护，使用
+`wb mihomo lan status` 查看状态，`wb mihomo lan off` 恢复自动管理。
+加上 `--target=google.com` 或 `--target=172.16.85.55` 可查看[指定地址的路径](macos-lan-fallback.md#查看指定地址的路径)，
+包括物理网口、系统路由、Mihomo 排除网段或活动连接、Tailscale 节点及子网路由。
+
+- 网络变化后等待 12 秒。无物理默认出口、待认证或私密传输时暂停。普通新网络先通过物理接口
+  对加密 DNS 服务做 TLS 握手验证，IPv4 使用 AliDNS 和 DNSPod，IPv6 使用 AliDNS 和 Google。
+  首个成功即停止。全部失败时按 1、2、5 分钟退避，实际时间取决于 60 秒检查周期。
+- 物理出口恢复后，在规则模式且 `utun1024` 已开启时，通过系统 DNS 和 TUN 请求 Google 的
+  `generate_204` 与 GitHub 的 `robots.txt`，任一成功就停止。稳定联网时不持续访问这两个网站。
+  每 60 秒还会检查日志最后 2 MiB，默认接口丢失并恢复 12 秒至 3 分钟内，若最近一分钟
+  有跨越至少 5 秒的 6 次连接或解析错误，也会触发检查。
+- 两个网页都失败时重新确认物理出口、连接标识和用户的代理状态。发生变化即放弃旧结果。
+- 先清理 Mihomo 的 DNS 缓存并复测。仍失败时重新确认物理网络和运行状态，
+  仅在配置支持保存节点选择时热加载本机配置一次，再复测。自动修复间隔至少 5 分钟。
+  不切换节点、不修改系统 DNS 或 Tailscale 设置。热加载可能短暂中断连接。
+
+可用 `wb mihomo fix network` 手动触发相同检查，无需等待日志信号和冷却时间。
+用 `wb mihomo check` 检查完整分流和 MagicDNS。若网页仍失败，请检查当前代理节点和上游网络。
+切网检查结果见 `~/Software/logs/mihomo-tailnet.log`，未触发时不写检查记录。
+
 ## 存放位置
 
 | 内容 | 路径 |
@@ -214,7 +252,7 @@ Mac 没有移植 Steam Deck 的离线/认证门户状态机。遇到认证 Wi-Fi
 | 订阅、分流及运行缓存 | `~/Software/config/mihomo/`，目录 700，私密文件 600 |
 | 核心日志 | `~/Software/logs/mihomo.log` |
 | 每日订阅更新 | `~/Library/LaunchAgents/io.workbench.mihomo.subscription.plist`，04:10 |
-| Tailscale 页面转发检查 | `~/Library/LaunchAgents/io.workbench.mihomo.tailnet.plist`，登录后每 60 秒 |
+| Tailscale 页面转发与切网检查 | `~/Library/LaunchAgents/io.workbench.mihomo.tailnet.plist`，登录后每 60 秒 |
 | Tailscale 命令 | `~/Software/bin/tailscale`；服务器版链接到 Homebrew CLI，图形版包装应用内 CLI 并设置 `TAILSCALE_BE_CLI=1` |
 | Tailscale 图形客户端 | `/Applications/Tailscale.app`，官网独立版 |
 | Tailscale 模式记录 | `~/Software/config/tailscale/macos-mode.json` |

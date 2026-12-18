@@ -38,7 +38,7 @@ class ComponentTests(unittest.TestCase):
             steps = plan(specs, 'fd', 'install', [], REPO, root, 'macos')
             self.assertEqual([(s['component'], s['action']) for s in steps], [('providers', 'install'), ('fd', 'install')])
             self.assertEqual(steps[0]['command'][-1], 'pixi')
-            self.assertEqual([s['component'] for s in plan(specs, 'node', 'update', [], REPO, root, 'macos')], ['node'])
+            self.assertEqual([s['component'] for s in plan(specs, 'node', 'upgrade', [], REPO, root, 'macos')], ['node'])
             self.assertFalse(root.exists())
 
     def test_filters_and_filter_completion_remain_machine_readable(self):

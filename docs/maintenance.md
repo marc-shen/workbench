@@ -20,26 +20,26 @@ Tab 选择时只读取本机清单和目录，不会联网或执行管理操作�
 |---|---|---|
 | 查看整机安装计划 | `workbench system install --plan` | 列出将执行的模块操作；不下载或安装 |
 | 检查入口和插件目录 | `workbench profile check` | 只读；不等于完整功能测试 |
-| 快速同步 | `workbench profile update` | 快进拉取、部署、补齐缺失依赖并检查 |
+| 快速同步 | `workbench profile upgrade` | 快进拉取、部署、补齐缺失依赖并检查 |
 | 部署当前 checkout | `workbench profile apply` | 部署配置、补齐缺失依赖、验证语言服务；记录状态，不重启后台 |
 | 预览配置变化 | `workbench profile plan` | 根据本机上次部署快照报告变化，无网络和写入 |
 | 仅部署配置 | `workbench profile apply --config-only` | 不安装依赖，不启动 LSP 验证 |
 | 仅执行旧链接流程 | `workbench profile link` | 链接配置，必要时备份；不记录部署状态 |
 | 只重新部署 Shell 配置 | `workbench profile link --only shell` | 不部署 Emacs 配置 |
 | 只重新部署 Emacs 配置 | `workbench profile link --only emacs` | 不替换 Zsh 配置 |
-| 安装或更新指定基础工具 | `workbench fd update ripgrep` | 按当前清单解析版本，验证后切换入口 |
-| 更新管理器及指定基础工具 | `software-app update fd ripgrep` | 先更新 Pixi/uv，再更新指定工具 |
-| 仅更新官方管理器 | `workbench providers update` | Pixi、uv；不更新其他工具 |
-| 更新 Zsh 插件和管理器补全 | `workbench fzf-tab update` | 上游 Git HEAD，拒绝覆盖脏插件工作树 |
-| 安装/升级默认 Python CLI | `workbench fortls update` / `workbench basedpyright update` / `workbench ruff update` | 默认 fortls、basedpyright、ruff；额外包可通过参数指定 |
-| 升级语言服务 | 各语言工具组件的 `update` | 当前配置支持的 LSP 和 Ruff |
+| 安装或更新指定基础工具 | `workbench fd upgrade` / `workbench ripgrep upgrade` | 按当前清单解析版本，验证后切换入口 |
+| 更新管理器及指定基础工具 | `wb providers upgrade && wb fd upgrade && wb ripgrep upgrade` | 先更新 Pixi/uv，再更新指定工具 |
+| 仅更新官方管理器 | `workbench providers upgrade` | Pixi、uv；不更新其他工具 |
+| 更新 Zsh 插件和管理器补全 | `workbench fzf-tab upgrade` | 上游 Git HEAD，拒绝覆盖脏插件工作树 |
+| 安装/升级默认 Python CLI | `workbench fortls upgrade` / `workbench basedpyright upgrade` / `workbench ruff upgrade` | 默认 fortls、basedpyright、ruff；额外包可通过参数指定 |
+| 升级语言服务 | 各语言工具组件的 `upgrade` | 当前配置支持的 LSP 和 Ruff |
 | 检查软件更新 | `workbench system update` | 只检查版本并保存结果 |
 | 执行确认的更新 | `workbench system upgrade` | 只执行报告中有变化的组件、必要依赖和检查 |
-| 维护完整安装环境 | `workbench system upgrade --all` | 管理器、基础 CLI、平台依赖、Emacs、插件、语言服务、配置与末尾检查 |
+| 维护完整安装环境 | `workbench system upgrade --all` | 管理器、基础 CLI、平台依赖、插件、语言服务、配置与末尾检查 |
 
-`workbench system update` 不执行安装，`upgrade` 使用有效的检查结果；未知或手动项目不自动执行。`upgrade --all` 运行完整方案，但 Emacs 版本与构建配置相同且可用时跳过编译，Deck 已有 Modules 依赖也不重复构建。完整流程会重新安装/检查声明的 Emacs 包，但不保证升级所有已有 ELPA 包。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd update --reinstall`。
+`workbench system update` 不执行安装，`upgrade` 使用有效的检查结果；未知或手动项目不自动执行。整机升级即使带 `--all` 也跳过 所有 AI 助手、Emacs 和 Tailscale。可用 `wb <组件> upgrade` 单独升级，或用 `wb ai-agent upgrade` 升级所有 AI 助手。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd upgrade --reinstall`。
 
-`--only` 控制配置部署范围，**不是 install/upgrade 的软件过滤器**；不要用 `workbench system upgrade --all --only shell` 来期待跳过 Emacs 编译。
+`--only` 控制配置部署范围，**不是 install/upgrade 的软件过滤器**。
 
 ## 版本、依赖和目录
 
@@ -227,7 +227,7 @@ Zsh 自动加载 nvm；Bash 可用上述两条 source 命令。`nvm use` 只切�
 终端，`nvm alias default <版本>` 改变新终端默认值；后台 Emacs 的稳定
 入口仍由 profile 清单管理。更改清单后运行安装命令会重新设置默认版本。
 已有正确安装的 `apply` 不重新下载。升级 Node 时修改清单中的版本，
-再运行 `workbench node update`。
+再运行 `workbench node upgrade`。
 
 全局 npm 包安装在对应 nvm 版本下，不需要 sudo，不设置 npm 的 `prefix`。
 各版本的全局包不自动迁移。旧 Pixi Node 保留供回退，但命令入口已切到 nvm。

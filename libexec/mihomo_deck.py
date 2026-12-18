@@ -63,7 +63,9 @@ def compose(provider, root, address, *, steam=True, overrides=None, linux_tun=Tr
     for key in list(dns):
         if key.startswith('fake-ip-'):
             dns.pop(key)
-    dns.setdefault('nameserver-policy',{})['+.ts.net']='100.100.100.100'
+    if linux_tun:
+        from mihomo_magicdns import configure_deck
+        configure_deck(config)
     # DNS bootstrap is explicit, independent of a proxy node or system's TUN DNS.
     add_default_nameservers(dns)
     dns.setdefault('default-nameserver', ['223.5.5.5', '119.29.29.29'])
@@ -159,7 +161,7 @@ ConditionPathExists={root / 'config/mihomo/subscription.url'}
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart="{root / 'bin/workbench'}" mihomo update subscription
+ExecStart="{root / 'bin/workbench'}" mihomo upgrade subscription
 TimeoutStartSec=8min
 ''')
     write(units/'mihomo-subscription-update.timer','''[Unit]
@@ -179,7 +181,7 @@ def daily_update(root):
     from mihomo_setup import has_subscription
     folder=root/'config/mihomo'
     if (folder/PENDING).exists() and not has_subscription(folder):
-        print('订阅待配置；保留直连控制页面。填写 subscription.url 后运行 wb mihomo update subscription。')
+        print('订阅待配置；保留直连控制页面。填写 subscription.url 后运行 wb mihomo upgrade subscription。')
         return
     from mihomo_network import network_available
     online, reason = network_available()

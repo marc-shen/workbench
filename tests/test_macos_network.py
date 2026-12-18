@@ -77,6 +77,7 @@ class MacNetworkTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);folder=self.root/'config/mihomo';folder.mkdir(parents=True)
+        self.enterContext(mock.patch.object(mac, 'magicdns_device', return_value='utun7'))
         self.provider={'proxies':[{'name':'node','type':'socks5','server':'example.com','port':1080}],
             'proxy-groups':[{'name':'select','type':'select','proxies':['node']}],
             'rules':['MATCH,select']}
@@ -91,7 +92,7 @@ class MacNetworkTests(unittest.TestCase):
         self.assertNotIn('auto-redirect',result['tun'])
         self.assertNotIn('exclude-interface',result['tun'])
         self.assertIn('100.64.0.0/10',result['tun']['route-exclude-address'])
-        self.assertEqual(result['dns']['nameserver-policy']['+.ts.net'],'100.100.100.100')
+        self.assertEqual(result['dns']['nameserver-policy']['+.ts.net'],'udp://100.100.100.100:53#utun7')
         self.assertEqual(result['rules'][-1],'MATCH,select')
 
     def test_local_customizations_survive_new_subscription_nodes(self):

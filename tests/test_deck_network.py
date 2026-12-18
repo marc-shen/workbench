@@ -49,7 +49,7 @@ class ComposeTests(unittest.TestCase):
         self.assertIn('tailscale0', result['tun']['exclude-interface'])
         self.assertIn('100.64.0.0/10', result['tun']['route-exclude-address'])
         self.assertTrue(result['dns']['use-system-hosts'])
-        self.assertEqual(result['dns']['nameserver-policy']['+.ts.net'], '100.100.100.100')
+        self.assertEqual(result['dns']['nameserver-policy']['+.ts.net'], 'udp://100.100.100.100:53#tailscale0')
         self.assertTrue(result['ipv6'])
         self.assertTrue(result['tun']['inet6-address'])
         self.assertIn('fc00::/7', result['tun']['route-exclude-address'])
@@ -221,7 +221,7 @@ class UnifiedCommandTests(unittest.TestCase):
             desktop = Path(tmp) / '.local/share/applications'
             self.assertIn('workbench" mihomo open', (desktop / 'mihomo-web.desktop').read_text())
             unit = Path(tmp) / '.config/systemd/user/mihomo-subscription-update.service'
-            self.assertIn('workbench" mihomo update subscription', unit.read_text())
+            self.assertIn('workbench" mihomo upgrade subscription', unit.read_text())
             for name in ('mihomo-deck', 'deck-network'):
                 p = root / 'bin' / name
                 p.parent.mkdir(exist_ok=True)

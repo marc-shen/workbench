@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(prog='bootstrap.sh', description=__doc__,
-        epilog='Daily work: workbench profile apply / update; workbench fd update; workbench list.')
+        epilog='Daily work: workbench profile apply / upgrade; workbench fd upgrade; workbench list.')
     parser.add_argument('--prefix', type=Path, default=Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))))
     parser.add_argument('--offline', action='store_true', help='Create layout and workbench only; skip missing uv/pixi downloads')
     parser.add_argument('--plan', action='store_true', help='Show bootstrap steps without writes or downloads')

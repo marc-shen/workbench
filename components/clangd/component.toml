@@ -27,6 +27,9 @@ description = "补齐缺失安装"
 --probe = "验证已有语言服务器的 LSP 协议"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新此软件"
 
 [install]

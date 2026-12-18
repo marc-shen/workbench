@@ -119,7 +119,14 @@ def main():
         if not helper.is_file() or Path(sys.executable) == helper:
             raise RuntimeError('Existing Mihomo YAML runtime is required')
         os.execv(str(helper), [str(helper), '-B', __file__, '--prefix', str(root)])
-    repair(root)
+    if sys.platform == 'darwin':
+        from macos_mihomo_recovery import MESSAGES, recover
+        outcome = recover(root)
+        print(MESSAGES[outcome])
+        if outcome not in ('healthy', 'flushed', 'reloaded'):
+            raise SystemExit(1)
+    else:
+        repair(root)
 
 
 if __name__ == '__main__':

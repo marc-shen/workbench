@@ -17,6 +17,7 @@ class DashboardTests(unittest.TestCase):
     def test_dashboard_update_preserves_managed_assets(self):
         patched = patch_update_action(UPDATE_HANDLER)
         self.assertEqual(patch_update_action(patched), patched)
+        self.assertEqual(patch_update_action(patched.replace('upgrade ui', 'update ui')), patched)
         # Executing the click handler must show the managed command without calling
         # the core's destructive UI updater, confirming an upgrade, or reloading.
         subprocess.run(['node', '--input-type=module', '-e', '''
@@ -25,7 +26,7 @@ let notice;
 globalThis.window = {alert: value => { notice = value; }};
 ''' + patched + '''
 await Ue();
-assert.match(notice, /wb mihomo update ui/);
+assert.match(notice, /wb mihomo upgrade ui/);
 assert.match(notice, /DNS/);
 '''], check=True)
 

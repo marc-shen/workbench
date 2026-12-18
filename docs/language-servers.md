@@ -22,8 +22,8 @@ workbench profile apply
 python3 libexec/language-servers.py plan
 python3 libexec/language-servers.py install python fortran
 python3 libexec/language-servers.py check --probe
-workbench basedpyright update
-workbench fortls update
+workbench basedpyright upgrade
+workbench fortls upgrade
 ```
 
 `install` 只补缺失项，`upgrade` 才主动解析新版本。`apply` 还会验证已有语言服务，因此重试不会把“可执行文件存在但服务启动失败”当作安装成功。安装新语言服务时进行真实的 LSP initialize/shutdown 验证；`check --probe` 同样验证已安装服务，使用独立的临时目录和独立进程，不连接编辑器的项目或后台。安装收据在 `Software/data/profile/language-servers.json`；Pixi 安装另保留应用内锁文件和收据，uv 保留自己的工具收据。

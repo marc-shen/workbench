@@ -20,10 +20,10 @@ description = "按依赖顺序部署完整方案"
 description = "只检查更新并保存结果，不安装或重启服务"
 
 [actions.upgrade]
-description = "执行最近一次 update 确认需要的更新"
+description = "升级已确认的项目，跳过所有 AI 助手、Tailscale 和 Emacs"
 
 [actions.upgrade.options]
---all = "不按检查结果筛选，执行原来的完整更新和配置流程"
+--all = "执行完整流程，仍跳过所有 AI 助手、Tailscale 和 Emacs"
 
 [actions.check]
 description = "检查方案中的所有组件"

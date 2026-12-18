@@ -36,7 +36,10 @@ description = "验证安装"
 description = "安装缺失项"
 
 [actions.update]
-description = "更新软件"
+description = "只检查更新"
+
+[actions.upgrade]
+description = "升级软件"
 ```
 
 `{python}` 是运行框架的 3.12+ 解释器；其他占位符为 `{repo}`、`{component}`、`{root}`、`{platform}`。
@@ -54,7 +57,8 @@ description = "更新软件"
 例如 Node 的用途是 development，标签是 runtime/javascript，安装后端是 nvm。
 Shell 插件属于 terminal，由 Git 下载；语言服务器属于 development，可由 uv 或 Pixi 安装。
 
-install/update 先解析 `requires` 中的具体组件，再补齐需要的 uv/Pixi 后端。
+只读 update 由框架的检查器处理，不运行安装入口。缺少检查器时报告未知。旧扩展仅声明 update 时，框架仅在显式 upgrade 时调用旧入口。
+install/upgrade 先解析 `requires` 中的具体组件，再补齐需要的 uv/Pixi 后端。
 已有依赖执行 install，不因更新目标而自动升级所有依赖。
 `providers_by_platform` 允许声明额外平台后端，例如 Steam Deck 编译 Emacs 所需的 Pixi。
 软件的实际版本、命令路径和安装来源写入 JSON 回执；旧安装目录可复用，不因声明改名重装应用。
@@ -65,7 +69,7 @@ install/update 先解析 `requires` 中的具体组件，再补齐需要的 uv/P
 这些命令用于整机方案、配置部署、扩展脚手架、后端管理和平台前提，不参与软件用途分类。
 
 `profiles/*.toml` 组合明确的组件操作，可使用 extends 继承其他方案。步骤字段为 component/action/args。
-安装/更新后执行方案的完整 check；相同依赖步骤去重。默认 Steam Deck 选择 steamdeck，其余选择 workstation。
+整机安装执行方案的完整 check。整机升级跳过 所有 AI 助手、Tailscale 和 Emacs，包括分组展开和依赖步骤。默认 Mac 选择 macos，Steam Deck 选择 steamdeck，其余选择 workstation。
 `after_install` 中的步骤只在 `system install` 的安装和检查全部成功后执行，也支持继承。
 macOS 用它调用 `texlive offer`，询问是否安装官方 MacTeX PKG；拒绝或非交互运行时跳过，
 不把可选软件加入强制检查。`system check/update` 不执行安装；`system upgrade` 使用预检查结果，`system upgrade --all` 执行完整流程。

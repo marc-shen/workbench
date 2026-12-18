@@ -12,7 +12,8 @@ import sys
 root = Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software')))
 args = sys.argv[1:]
 usage = '''software-app install NAME [NAME ...]
-software-app update [NAME ...]
+software-app update [NAME ...]    # check only
+software-app upgrade [NAME ...]   # upgrade managers and selected tools
 software-app list
 software-app create NAME VERSION PACKAGE [PACKAGE ...]
 software-app run NAME VERSION COMMAND [ARG ...]
@@ -26,8 +27,8 @@ module: generate an activation module in share/modulefiles; no global library pa
 if not args or args[0] in ['help', '-h', '--help']:
     print(usage); sys.exit(0)
 action = args.pop(0)
-if action in ['install', 'update']:
-    mode = 'tools' if action == 'install' else 'update'
+if action in ['install', 'update', 'upgrade']:
+    mode = 'tools' if action == 'install' else action
     os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve().with_name('software.py')), mode, *args])
 
 if action == 'list':

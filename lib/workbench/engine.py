@@ -24,6 +24,8 @@ def command(spec, action, args, repo, root, platform):
     values = {'python': sys.executable, 'repo': str(repo), 'component': str(spec['_directory']),
               'root': str(root), 'platform': platform}
     entry = spec.get('entrypoints', {}).get(platform, spec['entrypoint'])
+    if action == 'upgrade' and spec.get('_legacy_upgrade'):
+        action = 'update'
     return [part.format(**values) for part in entry] + [action, *args]
 
 
@@ -33,13 +35,15 @@ def plan(components, name, action, args, repo, root, platform, dependencies=True
     spec = components[name]
     if action not in spec['actions']:
         raise RuntimeError(name + ': unsupported action ' + action)
+    if action == 'update':
+        raise RuntimeError('只读更新检查由 updates 模块处理')
     if spec.get('kind') == 'group':
         if args:
             raise RuntimeError(name + ' ' + action + ' takes no targets or member-specific options')
         if not supported(spec, action, platform):
             raise RuntimeError(f'{name} {action} is not supported on {platform}')
         # Expand before execution: one lock/log, accurate --plan, and each member
-        # receives update/check/list itself instead of becoming an install dependency.
+        # receives upgrade/check/list itself instead of becoming an install dependency.
         steps, seen = [], set()
         for member in spec['members']:
             for step in plan(components, member, action, [], repo, root, platform, dependencies):
@@ -48,7 +52,7 @@ def plan(components, name, action, args, repo, root, platform, dependencies=True
                     steps.append(step)
                     seen.add(key)
         return steps
-    names = order(components, [name]) if dependencies and action in ('install', 'update') else [name]
+    names = order(components, [name]) if dependencies and action in ('install', 'upgrade') else [name]
     steps = []
     providers = set()
     for item in names:
@@ -56,7 +60,7 @@ def plan(components, name, action, args, repo, root, platform, dependencies=True
         component = components[item]
         if operation not in component['actions'] or not supported(component, operation, platform):
             raise RuntimeError(f'{item} {operation} is not supported on {platform}')
-        if operation in ('install', 'update'):
+        if operation in ('install', 'upgrade'):
             installation = component.get('install', {})
             needed = [installation.get('provider')] + installation.get('providers', []) + installation.get('providers_by_platform', {}).get(platform, [])
             for provider in needed:
@@ -94,7 +98,10 @@ def execute(steps, repo, root, platform, *, precondition=None):
     env['PYTHONPATH'] = str(repo / 'lib') + os.pathsep + env.get('PYTHONPATH', '')
     env['PATH'] = str(root / 'bin') + os.pathsep + env.get('PATH', os.defpath)
     if platform == 'macos': env['PATH'] = str(root / 'bin') + ':/opt/homebrew/bin:/usr/local/bin:' + env['PATH']
-    if all(step['action'] in UNLOCKED_ACTIONS for step in steps):
+    # LAN controls have their own short lock. Do not log target IPs or queue
+    # a privacy request behind a long-running subscription download.
+    if all(step['action'] in UNLOCKED_ACTIONS or
+           (step['component'], step['action']) == ('mihomo', 'lan') for step in steps):
         codes = []
         for index, step in enumerate(steps, 1):
             if len(steps) > 1:
@@ -115,6 +122,14 @@ def execute(steps, repo, root, platform, *, precondition=None):
         return execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components)
 
 
+def step_label(step):
+    name = step['component']
+    if name in ('providers', 'mihomo', 'emacs') and step['command'][-1] in (
+            'uv', 'pixi', 'subscription', 'core', 'ui', 'runtime', 'packages', 'service'):
+        return name + ' ' + step['command'][-1]
+    return name
+
+
 def execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components):
     with sudo_session([step for step in steps if not step.get('deferred_reason')], platform, root):
         stamp = datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S-%f')
@@ -129,7 +144,13 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
             temporary.write_text(json.dumps(record, indent=2) + '\n')
             temporary.replace(receipt)
         save()
-        console.table([('安装日志', log)])
+        upgrading = any(step['action'] == 'upgrade' for step in steps)
+        started_run = time.monotonic()
+        if upgrading:
+            env['HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK'] = '1'
+            console.print(console.style(f'  日志  {log}', 'dim'))
+        else:
+            console.table([('安装日志', log)])
         if deferred:
             console.status('PENDING', '以下任务需在 Deck 本机 Konsole 执行；本次继续其余步骤：', 'warn')
             console.table([('本机执行', shlex.join(step['manual_command'])) for step in deferred])
@@ -137,7 +158,13 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
             with log.open('w') as stream:
                 log.chmod(0o600)
                 for index, step in enumerate(steps, 1):
-                    console.status(f'{index}/{len(steps)}', step['component'] + ' ' + step['action'], 'key')
+                    if upgrading:
+                        verb = {'upgrade': '升级', 'install': '准备依赖', 'apply': '部署', 'check': '验证'}.get(
+                            step['action'], step['action'])
+                        label = step_label(step)
+                        console.heading(f'{verb} {label}  ' + console.style(f'[{index}/{len(steps)}]', 'dim'))
+                    else:
+                        console.status(f'{index}/{len(steps)}', step['component'] + ' ' + step['action'], 'key')
                     # Do not store arbitrary arguments: they may contain private URLs/tokens.
                     progress = dict(component=step['component'], action=step['action'], status='running')
                     record['steps'].append(progress); save()
@@ -156,9 +183,12 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                     progress.update(returncode=code, status='ok' if code == 0 else 'pending' if code == 2 else 'failed',
                                     elapsed_seconds=round(duration, 2))
                     save()
-                    console.status('OK' if code == 0 else 'PENDING' if code == 2 else 'FAIL',
-                                   step['component'] + ' ' + step['action'] + f'（{elapsed(duration)}）',
-                                   'ok' if code == 0 else 'warn' if code == 2 else 'error')
+                    if upgrading and not code:
+                        console.print(console.style('  ✔ ', 'ok') + label + console.style('  ' + elapsed(duration), 'dim'))
+                    else:
+                        console.status('OK' if code == 0 else 'PENDING' if code == 2 else 'FAIL',
+                                       step['component'] + ' ' + step['action'] + f'（{elapsed(duration)}）',
+                                       'ok' if code == 0 else 'warn' if code == 2 else 'error')
                     if code:
                         if code == 2 and step['action'] == 'check' and step['component'] in deferred_components:
                             progress['status'] = 'pending'; save()
@@ -175,7 +205,12 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                 console.table([('运行记录', receipt)])
                 return 2
             record['status'] = 'ok'; save()
-            console.status('DONE', str(len(steps)) + ' 个步骤完成', 'ok')
+            if upgrading:
+                count = sum(step['action'] == 'upgrade' for step in steps)
+                console.heading('升级完成')
+                console.print(f'  已处理 {count} 项，共 {len(steps)} 步，用时 {elapsed(time.monotonic() - started_run)}')
+            else:
+                console.status('DONE', str(len(steps)) + ' 个步骤完成', 'ok')
             console.table([('运行记录', receipt)])
             return 0
         except BaseException:

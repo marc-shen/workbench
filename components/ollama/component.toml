@@ -15,6 +15,9 @@ description = "检查本地 CLI 安装"
 [actions.install]
 description = "安装官方发布包，保留已安装版本"
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新官方发布包（运行中的服务需另行重启）"
 [actions.apply]
 description = "写入用户服务定义，不启动服务"

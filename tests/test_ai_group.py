@@ -31,7 +31,7 @@ class AiGroupTests(unittest.TestCase):
 
     def test_public_plans_expand_each_action_on_every_platform_without_writes(self):
         for platform in ('macos', 'steamdeck', 'fedora', 'ubuntu', 'debian'):
-            for action in ('install', 'update', 'list', 'check'):
+            for action in ('install', 'upgrade', 'list', 'check'):
                 result = self.cli('--platform', platform, 'ai-agent', action, '--plan', '--json')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 steps = json.loads(result.stdout)['steps']
@@ -46,9 +46,9 @@ class AiGroupTests(unittest.TestCase):
         self.assertEqual({item['name'] for item in json.loads(result.stdout)}, {'ai-agent', *MEMBERS})
         self.assertIn('ai-agent\t智能\tai-agent:', self.cli('--complete', 'component-groups').stdout)
         self.assertEqual(set(self.cli('--complete', 'actions', 'ai-agent').stdout.splitlines()),
-                         {'list', 'install', 'update', 'check'})
+                         {'list', 'install', 'update', 'upgrade', 'check'})
         self.assertNotIn('<target>', self.cli('ai-agent', '--help').stdout)
-        for args in [('install', 'codex'), ('update', '--migrate-v1'), ('install', '--unknown')]:
+        for args in [('install', 'codex'), ('upgrade', '--migrate-v1'), ('install', '--unknown')]:
             self.assertNotEqual(self.cli('ai-agent', *args).returncode, 0)
         self.assertFalse(self.root.exists())
 
@@ -71,10 +71,10 @@ raise SystemExit(7 if sys.argv[1]==sys.argv[2] else 0)
     def calls(self):
         return (self.root / 'calls').read_text().splitlines()
 
-    def test_update_executes_all_members_once_under_one_run(self):
+    def test_upgrade_executes_all_members_once_under_one_run(self):
         self.fake_members()
-        self.assertEqual(self.run_group('update'), 0)
-        self.assertEqual(self.calls(), [name + ':update' for name in MEMBERS])
+        self.assertEqual(self.run_group('upgrade'), 0)
+        self.assertEqual(self.calls(), [name + ':upgrade' for name in MEMBERS])
         records = list((self.root / 'data/workbench/runs').glob('*.json'))
         self.assertEqual(len(records), 1)
         self.assertEqual(json.loads(records[0].read_text())['status'], 'ok')
@@ -95,9 +95,9 @@ raise SystemExit(7 if sys.argv[1]==sys.argv[2] else 0)
     def test_shared_member_dependency_is_planned_once(self):
         for name in MEMBERS:
             self.specs[name]['requires'] = ['node']
-        steps = plan(self.specs, 'ai-agent', 'update', [], REPO, self.root, 'macos')
+        steps = plan(self.specs, 'ai-agent', 'upgrade', [], REPO, self.root, 'macos')
         self.assertEqual([(s['component'], s['action']) for s in steps],
-                         [('node', 'install'), *[(name, 'update') for name in MEMBERS]])
+                         [('node', 'install'), *[(name, 'upgrade') for name in MEMBERS]])
 
     def test_invalid_members_and_unsupported_actions_fail_during_discovery(self):
         folder = self.root / 'extensions/test-group'

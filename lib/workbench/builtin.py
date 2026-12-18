@@ -30,6 +30,11 @@ def main(name, argv):
     from .data import read
     from .registry import discover
     action, args = argv[0], argv[1:]
+    if action == 'update':
+        raise RuntimeError('请通过 wb 运行只读更新检查')
+    # Private installers still use the historical operation name.
+    if action == 'upgrade':
+        action = 'update'
     platform = detect()
     spec = discover(REPO, ROOT)[name]
     if spec.get('kind') == 'command':
@@ -89,19 +94,26 @@ def main(name, argv):
         return backend('language-servers.py', {'list': 'plan', 'update': 'upgrade'}.get(action, action), install['storage_name'], *args)
     if kind == 'network':
         service = install['service']
+        if service == 'mihomo' and platform == 'macos':
+            sys.path.insert(0, str(REPO / 'libexec'))
+            import macos_lan as lan
+            if action == 'lan':
+                return lan.action(ROOT, args)
+            if action in ('install', 'apply', 'update', 'fix', 'check', 'start', 'restart') and lan.private(ROOT):
+                raise RuntimeError(lan.PRIVATE)
         if service == 'mihomo' and action == 'fix' and args == ['network']:
             return backend('mihomo_network_repair.py', '--prefix', ROOT)
         if service == 'mihomo' and (action == 'fix' and not args or action == 'update' and args == ['ui']):
             return backend('mihomo_fix.py', '--prefix', ROOT, '--system', platform)
         if service == 'mihomo' and action == 'update':
             if not args:
-                print('用法：wb mihomo update <subscription|core|ui>\n'
+                print('用法：wb mihomo upgrade <subscription|core|ui>\n'
                       '  subscription  更新订阅\n  core          更新内核\n  ui            更新 MetaCubeXD 网页界面')
                 return 0
             if len(args) != 1 or args[0] not in ('subscription', 'core', 'ui'):
-                raise RuntimeError('用法：wb mihomo update <subscription|core|ui>')
+                raise RuntimeError('用法：wb mihomo upgrade <subscription|core|ui>')
             if platform not in ('macos', 'steamdeck'):
-                raise RuntimeError('此平台目前支持 wb mihomo update ui；订阅和内核请通过现有安装方式更新')
+                raise RuntimeError('此平台目前支持 wb mihomo upgrade ui；订阅和内核请通过现有安装方式更新')
             return backend('macos_network.py' if platform == 'macos' else 'deck_network.py', service, action, args[0])
         if service == 'tailscale' and action in ('set', 'show'):
             sys.path.insert(0, str(REPO / 'libexec'))

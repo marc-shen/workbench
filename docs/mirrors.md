@@ -6,7 +6,7 @@
 workbench mirrors list
 workbench mirrors apply          # 检测并换源
 workbench mirrors check          # 对照配置记录并检测元数据
-workbench mirrors update         # 验证联合镜像，刷新元数据
+workbench mirrors upgrade         # 验证联合镜像，刷新元数据
 workbench mirrors restore        # 恢复首次换源前的配置
 workbench mirrors apply --plan   # 只预览执行入口，不联网或修改
 ```

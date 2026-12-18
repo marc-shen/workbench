@@ -13,11 +13,16 @@ UPDATE_HANDLER = ('async function Ue(){me.value||!C.value?.isUpdateAvailable||'
                   'window.confirm(L(`upgradeUIConfirm`))&&'
                   'await x.upgradeUIAPI()&&window.location.reload()}')
 MANAGED_UPDATE_HANDLER = ('async function Ue(){window.alert('
-    '`此界面由 Workbench 管理。请在终端运行 wb mihomo update ui，'
+    '`此界面由 Workbench 管理。请在终端运行 wb mihomo upgrade ui，'
     '以保留 DNS 显示兼容补丁。`)}')
 
 
+PREVIOUS_HANDLER = MANAGED_UPDATE_HANDLER.replace('mihomo upgrade ui', 'mihomo update ui')
+
+
 def patch_update_action(source):
+    if source.count(PREVIOUS_HANDLER) == 1:
+        return source.replace(PREVIOUS_HANDLER, MANAGED_UPDATE_HANDLER)
     if source.count(MANAGED_UPDATE_HANDLER) == 1:
         return source
     if source.count(UPDATE_HANDLER) != 1:
@@ -77,7 +82,7 @@ def install(root, ui=None, *, backup=True):
         raise RuntimeError('Cannot identify MetaCubeXD router entry')
     entry = entries[0]
     update_bundles = [p for p in (ui / '_nuxt').glob('*.js')
-                      if UPDATE_HANDLER in p.read_text() or MANAGED_UPDATE_HANDLER in p.read_text()]
+                      if any(handler in p.read_text() for handler in (UPDATE_HANDLER, MANAGED_UPDATE_HANDLER, PREVIOUS_HANDLER))]
     if len(update_bundles) != 1:
         raise RuntimeError('Cannot identify MetaCubeXD dashboard update action')
     update_bundle = update_bundles[0]

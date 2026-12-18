@@ -63,7 +63,7 @@ def steam_tls_issues():
     return list(dict.fromkeys(issues))
 
 
-def mihomo_issues():
+def mihomo_issues(*, check_magicdns=True):
     from mihomo_network import state_path
     issues = dns_issues()
     try:
@@ -78,6 +78,9 @@ def mihomo_issues():
             issues.append('Standby network unexpectedly has an active TUN')
         if state['phase'] in ('online', 'manual'):
             issues.extend(steam_tls_issues())
+            if check_magicdns:
+                from mihomo_magicdns import issues as magicdns_issues
+                issues.extend(magicdns_issues(['/opt/tailscale/tailscale'], tun))
     except (OSError, ValueError, KeyError, sp.TimeoutExpired):
         issues.append('Controller or network supervisor state is unavailable')
     return issues

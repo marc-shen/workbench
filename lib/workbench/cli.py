@@ -31,6 +31,10 @@ def load_profile(repo, name, seen=()):
 
 
 def workflow(components, action, args, repo, root, platform):
+    from .updates import separate_components
+    separate = separate_components(components) if action == 'upgrade' else set()
+    if action not in ('install', 'upgrade', 'check'):
+        raise RuntimeError('只读更新检查由 updates 模块处理')
     profile = args[0] if args and not args[0].startswith('-') else (platform if platform in ('steamdeck', 'macos') else 'workstation')
     rest = args[1:] if args and args[0] == profile else args
     if rest:
@@ -50,24 +54,34 @@ def workflow(components, action, args, repo, root, platform):
         if not item.get('component') or 'module' in item:
             raise RuntimeError('Installation profile requires component fields: ' + profile)
         operation = item['action']
-        if action == 'update' and operation == 'install':
-            operation = 'update'
+        if action == 'upgrade' and operation in ('install', 'update'):
+            operation = 'upgrade'
         arguments = item.get('args', [])
-        if action == 'update' and item['component'] == 'mihomo' and operation == 'update' and not arguments:
+        if action == 'upgrade':
+            if item['component'] in separate:
+                continue
+            if item['component'] == 'profile':
+                if operation == 'check':
+                    arguments = ['--only', 'shell']
+                elif arguments != ['--only', 'shell', '--config-only']:
+                    continue
+        if item['component'] == 'mihomo' and operation == 'upgrade' and not arguments:
             arguments = ['subscription']
         planned = engine.plan(components, item['component'], operation, arguments, repo, root, platform)
         for step in planned:
+            if action == 'upgrade' and step['component'] in separate:
+                continue
             key = (step['component'], step['action'], tuple(step['command']))
             if key in installed:
                 continue
             if platform == 'steamdeck' and os.environ.get('SSH_CONNECTION'):
-                local = (step['component'] == 'tailscale' and step['action'] in ('update', 'apply', 'stop', 'restart')
+                local = (step['component'] == 'tailscale' and step['action'] in ('upgrade', 'apply', 'stop', 'restart')
                          or step['component'] == 'mihomo' and (step['action'] == 'apply'
-                             or step['action'] == 'update' and step['command'][-1:] == ['core']))
+                             or step['action'] == 'upgrade' and step['command'][-1:] == ['core']))
                 if local:
                     step['deferred_reason'] = '需在 Steam Deck 本机 Konsole 执行：管理员设置或网络重启可能中断 SSH'
                     step['manual_command'] = ['wb', step['component'], step['action']]
-                    if step['component'] == 'mihomo' and step['action'] == 'update':
+                    if step['component'] == 'mihomo' and step['action'] == 'upgrade':
                         step['manual_command'].append('core')
             steps.append(step); installed.add(key)
     return steps
@@ -75,9 +89,9 @@ def workflow(components, action, args, repo, root, platform):
 
 def main(argv=None):
     parser = ArgumentParser(prog='workbench', add_help=False, formatter_class=argparse.RawDescriptionHelpFormatter,
-        usage='workbench [options] [list]\n       workbench [options] self-update [--plan]\n       workbench [options] <component> <action> [<target> ...]',
+        usage='workbench [options] [list]\n       workbench [options] self-update|self-upgrade [--plan]\n       workbench [options] <component> <action> [<target> ...]',
         description='跨平台工作站管理。无参数或 list 列出组件；<参数> 必填，[参数] 可选，... 可重复。',
-        epilog='示例：\n  workbench self-update\n  workbench node list\n  workbench fd update --plan\n  workbench components create my-app')
+        epilog='示例：\n  workbench self-update\n  workbench node list\n  workbench fd upgrade --plan\n  workbench components create my-app')
     parser._positionals.title = '位置参数'
     parser._optionals.title = '选项'
     parser.add_argument('-h', '--help', action='help', help='显示帮助')
@@ -178,12 +192,12 @@ def main(argv=None):
             component_help(console, args.component, spec, action, registry.targets(spec, action, REPO))
             return 0
         choices = registry.targets(spec, action, REPO)
-        if args.component == 'mihomo' and action == 'update':
+        if args.component == 'mihomo' and action in ('update', 'upgrade'):
             if not tail:
                 component_help(console, args.component, spec, action, choices)
                 return 0
             if len(tail) != 1:
-                raise RuntimeError('用法：wb mihomo update <subscription|core|ui>')
+                raise RuntimeError(f'用法：wb mihomo {action} <subscription|core|ui>')
         positional = tail[:next((i for i, arg in enumerate(tail) if arg.startswith('-')), len(tail))]
         if positional and spec['actions'][action].get('arguments', spec.get('arguments')) == '' and not choices:
             raise RuntimeError(args.component + ' ' + action + ' takes no targets')
@@ -195,11 +209,16 @@ def main(argv=None):
             if action == 'upgrade' and '--all' in tail:
                 if tail.count('--all') != 1:raise RuntimeError('--all 只能指定一次')
                 tail = [a for a in tail if a != '--all']
-                action = 'update'  # Original full workflow, now explicitly opted into.
             else:
                 from .updates import run as update_workflow
                 return update_workflow(action,tail,components,REPO,root,platform,plan_only=plan_only,as_json=as_json)
-        if args.component == 'system' and action in ('install', 'update', 'check'):
+        if action == 'update':
+            if platform != host and not plan_only:
+                raise RuntimeError('--platform may only target another OS with --plan; actual host is ' + host)
+            from .updates import run_component
+            return run_component(args.component, tail, components, REPO, root, platform,
+                                 plan_only=plan_only, as_json=as_json)
+        if args.component == 'system' and action in ('install', 'upgrade', 'check'):
             steps = workflow(components, action, tail, REPO, root, platform)
         else:
             steps = engine.plan(components, args.component, action, tail, REPO, root, platform)
@@ -219,6 +238,20 @@ def main(argv=None):
             return 0
         if platform != host:
             raise RuntimeError('--platform may only target another OS with --plan; actual host is ' + host)
+        # The daily macOS subscription job uses this CLI. Check before even
+        # preparing Python/uv or prompting for privileges.
+        if platform == 'macos' and args.component == 'mihomo' and action in (
+                'install', 'apply', 'upgrade', 'fix', 'check', 'start', 'restart'):
+            sys.path.insert(0, str(REPO / 'libexec'))
+            import macos_lan as lan
+            if lan.private(root):
+                console.status('PENDING', lan.PRIVATE, 'warn')
+                return 2
+            if action == 'upgrade' and tail == ['subscription']:
+                reason = lan.paused(root)
+                if reason:
+                    console.status('PENDING', reason, 'warn')
+                    return 2
         return engine.execute(steps, REPO, root, platform)
     except (RuntimeError, OSError, ValueError, KeyError) as error:
         Console(sys.stderr).status('ERROR', str(error), 'error')

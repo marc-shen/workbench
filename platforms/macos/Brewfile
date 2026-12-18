@@ -17,7 +17,7 @@ brew "tree-sitter"
 cask "font-meslo-for-powerlevel10k"
 cask "font-sarasa-gothic"
 
-cask "emacs-app"
+# Emacs is managed exclusively by wb emacs install / upgrade runtime.
 
 # macOS workstation applications. WezTerm is installed by its own component.
 cask "betterdisplay"

@@ -1,0 +1,26 @@
+#compdef tailscale
+# Use the installed client's completion protocol. Pass the current word (even
+# when empty) as an argument, without evaluating the user's command line.
+local -a rows choices describe_args
+local row directive
+rows=("${(@f)$(command tailscale completion __complete --descs=true --flags=true -- "${(@)words[2,CURRENT]}" 2>/dev/null)}") || return 1
+[[ ${rows[-1]} == :<-> ]] || return 1
+directive=${rows[-1]#:}
+rows[-1]=()
+(( directive & 1 )) && return 1
+
+# Value candidates omit the option prefix, e.g. --accept-dns=true.
+[[ $PREFIX == -*=* ]] && compset -P 1 '*='
+(( directive & 2 )) && describe_args+=(-S '')
+(( directive & 32 )) && describe_args+=(-V)
+for row in "${rows[@]}"; do
+  row=${row//:/\\:}
+  choices+=("${row/$'\t'/:}")
+done
+if (( $#choices )); then
+  # Show options on the first Tab even if they all start with "--".
+  [[ -n $PREFIX || $#choices -lt 2 ]] || compstate[list]='list force'
+  _describe 'tailscale' choices "${describe_args[@]}" && return 0
+fi
+(( directive & 4 )) && return 1
+_files

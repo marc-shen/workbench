@@ -278,7 +278,7 @@ class TailscaledTests(unittest.TestCase):
                 self.assertNotIn('tailscale: OK', self.output.getvalue())
 
     def test_all_mutating_service_actions_share_sudo_session(self):
-        for action in ('install', 'update', 'apply', 'start', 'stop', 'restart', 'set'):
+        for action in ('install', 'upgrade', 'apply', 'start', 'stop', 'restart', 'set'):
             self.assertTrue(needs_admin([dict(component='tailscale', action=action)]))
         for action in ('check', 'status', 'logs', 'open', 'show'):
             self.assertFalse(needs_admin([dict(component='tailscale', action=action)]))

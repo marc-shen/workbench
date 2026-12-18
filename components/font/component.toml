@@ -22,6 +22,9 @@ description = "刷新 Homebrew 索引并检查字体更新，不安装软件"
 description = "补齐缺失字体，保留已有版本"
 
 [actions.update]
+description = "只检查可用更新，不安装"
+
+[actions.upgrade]
 description = "更新清单中的字体并补齐缺失项"
 
 [install]

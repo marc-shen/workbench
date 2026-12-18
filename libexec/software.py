@@ -182,19 +182,41 @@ def node_runtime(root,spec):
  return app
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['managers','tools','update','list']);p.add_argument('names',nargs='*')
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['managers','tools','update','upgrade','list']);p.add_argument('names',nargs='*')
  p.add_argument('--prefix',type=Path,default=Path(os.environ.get('SOFTWARE_HOME',str(Path.home()/'Software'))));p.add_argument('--reinstall',action='store_true')
  args=p.parse_args();root=args.prefix.expanduser().absolute();os.environ['PIXI_CACHE_DIR']=str(root/'cache/pixi')
  if args.action=='list':
   for f in sorted((root/'apps').glob('*/current/receipt.json')):
    d=json.loads(f.read_text());print(d['name'],d['version'],d['backend'],f.parent.resolve())
   return
- if args.action in ['managers','update']:
-  for name in (args.names if args.action=='managers' and args.names else ['pixi','uv']):manager(root,name)
- if args.action in ['tools','update']:
-  from config_data import tool_specs
-  specs=tool_specs(REPO)
-  for name in (args.names or specs):tool(root,name,specs[name],args.reinstall)
+ if args.action == 'managers':
+  for name in (args.names or ['pixi','uv']):manager(root,name)
+  return
+ from config_data import tool_specs
+ specs=tool_specs(REPO)
+ names=list(dict.fromkeys(args.names or specs))
+ if set(names) - set(specs):p.error('Unknown tool. Choose from: ' + ' '.join(specs))
+ if args.action == 'tools':
+  for name in names:tool(root,name,specs[name],args.reinstall)
+  return
+ # The standalone software-app command shares wb's read-only checker and executor.
+ from workbench import engine, registry, updates
+ from workbench.platforms import detect
+ components=registry.discover(REPO,root)
+ host=detect()
+ if args.action == 'update':
+  if args.reinstall:p.error('--reinstall requires upgrade')
+  items=[dict(id='providers:'+name,component='providers',args=[name]) for name in ('pixi','uv')]
+  items.extend(dict(id=name,component=name,args=[]) for name in names)
+  rows=updates.inspect_items(items,components,REPO,root,host)
+  updates.show(dict(items=rows))
+  raise SystemExit(2 if any(row['status'] in updates.UNRESOLVED for row in rows) else 0)
+ steps=engine.plan(components,'providers','upgrade',[],REPO,root,host)
+ for name in names:
+  flags=['--reinstall'] if args.reinstall else []
+  steps.extend(step for step in engine.plan(components,name,'upgrade',flags,REPO,root,host)
+               if step['component'] != 'providers')
+ raise SystemExit(engine.execute(steps,REPO,root,host))
 if __name__=='__main__':
  try:main()
  except sp.CalledProcessError as error:

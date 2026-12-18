@@ -15,17 +15,17 @@ def needs_admin(steps, platform=None):
         if platform == 'steamdeck':
             # Deck builds and Mihomo service control are user-owned. Only
             # system Tailscale operations and network setup need root.
-            if name == 'tailscale' and action in ('update', 'apply', 'start', 'stop', 'restart', 'set'):
+            if name == 'tailscale' and action in ('upgrade', 'apply', 'start', 'stop', 'restart', 'set'):
                 return True
-            if name == 'mihomo' and (action == 'apply' or action == 'update'
-                    and step.get('command', [])[-2:] == ['update', 'core']):
+            if name == 'mihomo' and (action == 'apply' or action == 'upgrade'
+                    and step.get('command', [])[-2:] == ['upgrade', 'core']):
                 return True
             continue
-        if (name in ('platform', 'emacs', 'texlive', 'crossdesk') and action in ('install', 'update', 'offer')
-                or name == 'tailscale' and action in ('install', 'update', 'apply', 'start', 'stop', 'restart', 'set')
+        if (name in ('platform', 'emacs', 'texlive', 'crossdesk') and action in ('install', 'upgrade', 'offer')
+                or name == 'tailscale' and action in ('install', 'upgrade', 'apply', 'start', 'stop', 'restart', 'set')
                 or name == 'mihomo' and action in ('apply', 'start', 'stop', 'restart')):
             return True
-        if name == 'mihomo' and action == 'update' and step.get('command', [])[-2:] == ['update', 'core']:
+        if name == 'mihomo' and action == 'upgrade' and step.get('command', [])[-2:] == ['upgrade', 'core']:
             return True
     return False
 
@@ -40,7 +40,7 @@ def sudo_session(steps, platform, root=None):
             # The app's LocalAPI runs as the logged-in user. Only installation
             # (including apply on a fresh machine) needs an administrator ticket.
             steps = [step for step in steps if step['component'] != 'tailscale'
-                     or step['action'] in ('install', 'update', 'apply')]
+                     or step['action'] in ('install', 'upgrade', 'apply')]
     if platform not in ('macos', 'steamdeck') or not needs_admin(steps, platform):
         yield
         return

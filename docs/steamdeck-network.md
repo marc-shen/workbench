@@ -76,7 +76,8 @@ Zsh 支持分层 Tab 补全。所有网络组件使用相同操作：
 | --- | --- |
 | `install` | 安装固定版本客户端、菜单和配置；保留正在运行的服务 |
 | `apply` | 本机完成管理员授权 |
-| `update` | Mihomo 刷新订阅；Tailscale 用官方安装器更新稳定版 |
+| `update` | 只检查版本或订阅内容 |
+| `upgrade` | Mihomo 刷新订阅；Tailscale 用官方安装器更新稳定版 |
 | `start` / `stop` / `restart` | 操作 Mihomo / Tailscale 后台 |
 | `status` / `check` / `logs` | 查看状态、检查运行条件、查看日志 |
 | `open` | 打开网页或客户端 |
@@ -99,12 +100,12 @@ workbench mihomo apply
 新机器可以直接完成 install/apply，无需先填写订阅。核心、网页、服务和防火墙都会安装，
 页面可从本机及 Tailscale 访问；待配置阶段为 DIRECT 模式，关闭 TUN 和 DNS 接管。
 安装器创建权限 600 的 `~/Software/config/mihomo/subscription.url`，之后填入订阅并运行
-`wb mihomo update subscription`。首次订阅验证成功后恢复正常规则模式和 TUN；无订阅的每日任务直接返回。
+`wb mihomo upgrade subscription`。首次订阅验证成功后恢复正常规则模式和 TUN；无订阅的每日任务直接返回。
 文件支持每行一个 HTTP(S) URL、空行和整行 `#` 注释，重复 URL 只导入一次。
 第一个必须提供完整 Clash YAML（节点、策略组和规则）；后续只提取 Clash YAML 中的节点。
 各源生成本地文件代理提供者，可通过 `📚 全部订阅` → `📦 订阅 N` 选择额外来源。
 主订阅的地区组和 Steam 自动回退范围保持不变，多个源的规则不会混合。
-编辑后运行 `workbench mihomo update subscription`；任一源失败则保留整套旧配置。
+编辑后运行 `workbench mihomo upgrade subscription`；任一源失败则保留整套旧配置。
 网页可查看、测速和重载本地提供者；远程拉取仍由 Workbench / 每日更新任务负责。
 详见 [多订阅格式与更新方式](macos-network.md#部署与入口)。
 `mihomo apply` 安装防火墙、TUN/DNS 授权和原生 DNS 基线；首次 Tailscale 登录仍需本人授权。
@@ -112,8 +113,14 @@ workbench mihomo apply
 `sudo systemctl restart tailscaled.service`，然后用 `workbench tailscale check` 核验。
 
 DNS 基线为 `/etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf`，
-NetworkManager 使用 systemd-resolved。Tailscale 管理 tailnet 的分域 DNS；Mihomo 仅在 TUN
-激活时配置该接口的 DNS，停用后归还系统。不会反复重启 NetworkManager 或 Tailscale。
+NetworkManager 使用 systemd-resolved。Mihomo 仅在 TUN 激活时配置该接口的 DNS，停用后归还系统。
+如需 MagicDNS 短名，可用 `wb tailscale set --accept-dns=true` 接受 Tailscale 分域 DNS
+和搜索域。使用默认的 `false` 时，TUN 下仍可通过 Mihomo 解析完整的设备域名。
+
+生成配置和启动服务时，Workbench 根据 `100.100.100.100` 的路由选取 Tailscale 接口，
+尚未就绪时使用托管服务的 `tailscale0`。Mihomo 将 `*.ts.net` 查询绑定到这个接口，
+保留 TUN 接口排除和 DIRECT 规则。在线且已配置订阅时，`wb mihomo check` 会核对
+Mihomo 返回的设备 IPv4 和 Tailscale 记录，并按当前 DNS、TUN 开关验证系统完整域名和短名。
 
 Tailscale 使用 [deck-tailscale](https://github.com/tailscale-dev/deck-tailscale)。
 安装器在 `Software/apps/deck-tailscale/current`，程序在 `/opt/tailscale`，身份在 `/var/lib/tailscale`。

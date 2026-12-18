@@ -175,6 +175,9 @@ def main():
     parser.add_argument('--core', required=True)
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
+    # Migrate already installed configurations on start without rewriting YAML.
+    from mihomo_magicdns import configure_deck
+    configure_deck(config)
     runtime = Runtime(config, args.config.parent)
     initial = args.config.with_name('standby.json')
     private_json(initial, runtime.initial_config())

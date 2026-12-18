@@ -6,7 +6,8 @@ local root=${SOFTWARE_HOME:-$HOME/Software}
 local -a actions names versions app_commands
 actions=(
   'install:安装清单中的工具'
-  'update:更新清单中的工具'
+  'update:只检查管理器和工具版本'
+  'upgrade:更新管理器和清单中的工具'
   'list:列出本机应用版本'
   'create:创建独立 Pixi 应用环境'
   'run:在指定应用环境中执行命令'
@@ -24,7 +25,10 @@ case $state in
   action) _describe -t actions '操作' actions ;;
   args)
     case $line[1] in
-      install|update)
+      update)
+        _arguments '--prefix=[Software 安装目录]:安装目录:_directories' '*:工具:_profile_tool_names'
+        ;;
+      install|upgrade)
         _arguments \
           '--prefix=[Software 安装目录]:安装目录:_directories' \
           '--reinstall[重新安装工具]' \

@@ -43,10 +43,13 @@ class Console:
     def print(self, text=''):
         print(text, file=self.stream, flush=True)
 
+    def heading(self, text):
+        self.print(self.style('==>', 'title') + ' ' + text)
+
     def title(self, text):
         self.print(self.style(text, 'title'))
 
-    def table(self, rows):
+    def table(self, rows, *, versions=False):
         rows = [(str(a), str(b)) for a, b in rows]
         if not rows: return
         left = min(max(width(a) for a, _ in rows), max(12, self.columns // 3))
@@ -58,6 +61,10 @@ class Console:
                 b = values[i] if i < len(values) else ''
                 b = re.sub(r'\[(OK|MISSING|PENDING|FAIL|当前平台不可用)\]',
                            lambda m: self.style(m[0], 'ok' if m[1] == 'OK' else 'warn' if m[1] in ('PENDING', '当前平台不可用') else 'error'), b)
+                if versions and ' → ' in b:
+                    old, _, new = b.partition(' → ')
+                    version, separator, command = new.partition('  ·  ')
+                    b = self.style(old, 'dim') + ' → ' + self.style(version, 'ok') + separator + command
                 self.print('  ' + self.style(a, 'key') + ' ' * (left - width(a) + 2) + b)
 
     def status(self, label, message, kind='dim'):
@@ -92,7 +99,7 @@ def component_help(console, name, spec, action=None, targets=()):
     console.print()
     console.title('选项')
     options = list(info.get('options', {}).items())
-    options += [('--plan', '仅预览，不执行或写入'), ('--json', '输出结构化更新检查结果' if name == 'system' and action == 'update' else '与 --plan 一起使用，输出 JSON'),
+    options += [('--plan', '仅预览，不执行或写入'), ('--json', '输出结构化更新检查结果' if action == 'update' else '与 --plan 一起使用，输出 JSON'),
                 ('-h, --help', '显示帮助')]
     console.table(options)
     console.print()

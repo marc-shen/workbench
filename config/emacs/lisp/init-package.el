@@ -51,8 +51,7 @@
               my-core-packages))
 
 (defconst my-vc-packages
-  '((embr . "https://github.com/emacs-os/embr.el")
-    (overleaf . "https://github.com/marc-shen/overleaf.el")
+  '((overleaf . "https://github.com/marc-shen/overleaf.el")
     (markdown-ts-appear . "https://github.com/Thysrael/markdown-ts-appear")
     (tramp-rpc . "https://github.com/ArthurHeymans/emacs-tramp-rpc")
     (emacs-ask :url "https://github.com/xboss/emacs-ask" :lisp-dir "lisp"))
