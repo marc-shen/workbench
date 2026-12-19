@@ -89,6 +89,14 @@ class RemoteSystemTests(unittest.TestCase):
         self.assertEqual(record['status'], 'failed')
         self.assertEqual(len(record['steps']), 2)
 
+    def test_pending_restart_preserves_deck_local_instructions(self):
+        code, record, output = self.execute([self.deferred(), self.step('crossdesk', 'upgrade', 2),
+                                             self.step('ollama', 'upgrade'), self.step('crossdesk', 'check', 2)])
+        self.assertEqual(code, 2)
+        self.assertEqual([step['status'] for step in record['steps']], ['deferred', 'pending', 'ok', 'pending'])
+        self.assertIn('wb tailscale upgrade', output)
+        self.assertIn('待重启或核实运行版本', output)
+
     def test_unrelated_pending_check_still_stops(self):
         code, record, _ = self.execute([self.deferred(), self.step('unrelated', 'check', 2), self.step('last', 'upgrade')])
         self.assertEqual(code, 2)

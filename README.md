@@ -32,6 +32,11 @@ macOS 使用官方 PKG（验证签名与 Gatekeeper，复用终端 sudo 授权�
 用独立 Pixi 环境提供运行库，并创建应用菜单入口，不修改 SteamOS 只读系统。
 首次使用从应用菜单打开 CrossDesk，按系统提示授予屏幕录制、辅助功能等权限。
 
+升级后会核对 CrossDesk 进程实际加载的文件。程序原本关闭时保持关闭。只有一个旧实例且能确认空闲时，才会请求退出并重新打开。
+macOS 只处理登录服务管理的实例。Linux 只处理当前用户在同一图形桌面启动的标准实例，保留 `--autostart` 参数。
+通过 SSH 操作、处于 Steam 游戏模式、发现可能的远程连接或无法确认进程归属时，保留原进程并提示稍后处理。
+连接检查允许监听端口和一条通往 9099 端口的信令连接，无法保证识别所有会话。自定义启动参数或多个实例请手动重开。
+
 Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/crossdesk`。
 启动器在 Gamescope 下默认设置 `WINIT_X11_SCALE_FACTOR=1`，避免连接窗口因自动缩放超出屏幕。
 已有安装可执行一次 `wb crossdesk install` 刷新原版启动器，再重新打开应用。桌面模式和手动设置的缩放值保持不变。
@@ -39,7 +44,8 @@ Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/cro
 ```sh
 wb crossdesk install  # 补齐缺失安装，Steam Deck 同时检查旧版启动器
 wb crossdesk upgrade   # 查询并安装官方最新正式版
-wb crossdesk check    # 本地安装检查；Linux 同时检查动态库
+wb crossdesk check    # 核对运行文件，Linux 同时检查动态库
+wb crossdesk restart  # 在本机桌面重启已运行且空闲的实例
 wb crossdesk list     # 查看本机版本与安装位置，不联网
 ```
 
@@ -200,7 +206,8 @@ wb ollama status
 wb ollama logs
 wb ollama stop
 wb ollama upgrade
-wb ollama restart                 # 更新后让服务使用新版本
+wb ollama check                   # 核对托管服务版本
+wb ollama restart                 # 手动重启托管服务
 ```
 
 从 [Ollama 官方发布页](https://github.com/ollama/ollama/releases/latest) 选择最新正式版，
@@ -210,8 +217,10 @@ macOS 使用通用 CLI 发布包（需要 macOS 14+），Linux 支持 x86_64 / A
 基础 Linux 发布包支持 CPU 和上游随包提供的 GPU 后端；不额外安装 ROCm、JetPack 或显卡驱动，
 Steam Deck 可先使用 CPU，GPU 可用性取决于上游支持及本机驱动。
 
-`install` 保留 Workbench 已安装版本，`update` 只检查版本，`upgrade` 显式升级；不会启动服务或下载模型。
-`check` 只检查本地 CLI，`list` 不联网。`apply` 写入服务定义，不启动或重启进程。
+`install` 保留 Workbench 已安装版本，`update` 只检查版本，`upgrade` 显式升级，不下载模型。
+`upgrade` 会核对正在运行的 Workbench 服务。发现旧版且没有已加载模型或活动连接时，会自动重启并核对进程文件和本地 API 版本。
+服务原本关闭时保持关闭。忙碌或无法确认空闲时，等任务结束再用 `wb ollama restart`。手动执行该命令会启动尚未运行的服务。
+`check` 检查本地 CLI 并核对正在运行的托管服务。`apply` 写入服务定义，不启动或重启进程。
 `start` 使用 macOS LaunchAgent / Linux 用户级 systemd，启用后随用户登录启动；
 Linux 需要可用的 systemd 用户会话。`stop` 停止当前服务，不取消下次登录启动。
 已有其他 Ollama 服务占用端口时不接管；可直接下载模型，或先停止原服务。

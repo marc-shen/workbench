@@ -39,6 +39,10 @@
 
 `wb system upgrade` 每个升级目标保留一行结果。依赖准备、等待、重试和验证进度在当前行刷新。内置下载器只在能确定总大小时显示百分比。安装器的依赖列表、证书链和逐步输出写入日志。授权、警告和错误仍会显示。
 
+在 macOS、Steam Deck、Fedora、Ubuntu 和 Debian 上，升级 CrossDesk 和 Ollama 时会检查运行版本，自动重启空闲且仍在用旧版的托管进程。原本关闭的程序保持关闭。发现可能的远程会话、模型占用或其他活动连接时，会显示 `[PENDING]` 并继续其余升级，最后返回 2。可用 `wb crossdesk check` 或 `wb ollama check` 复查，等空闲后按提示重启。仅执行 `update` 或 `check` 不会重启程序。
+
+通过 SSH 升级或在 Steam 游戏模式下升级时，不会跨会话重开 CrossDesk。可回到原图形桌面运行 `wb crossdesk restart`。Linux 上的 Ollama 通过用户级 systemd 的 `try-restart` 刷新，独立于图形会话。
+
 日志位于 `~/Software/logs/workbench-*.log`，保留安装器输出的命令、下载进度、续传记录、错误和步骤退出码。升级失败时会显示日志路径。需要在终端查看全部步骤和原始输出时，可用 `WB_VERBOSE=1 wb system upgrade`。
 
 彩色终端可选用 Rich 绘制进度条。没有 Rich 时自动使用标准库，离线启动和补全不受影响。要在另一台机器上启用 Rich，可在准备好托管 Python 后运行以下命令。

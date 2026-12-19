@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install CrossDesk's latest stable GitHub PKG/DEB, without launching the GUI."""
+"""Install CrossDesk's latest stable GitHub PKG/DEB and verify the running app."""
 import argparse
 import hashlib
 import io
@@ -15,6 +15,8 @@ import subprocess as sp
 import sys
 import tarfile
 
+import mac_runtime
+import linux_runtime as linux
 from software import atomic_link, install_environment, receipt, resolve, run
 from download_network import curl_command, environment
 
@@ -267,24 +269,127 @@ def install(root, host, update=False):
     print('[OK] CrossDesk ' + tag + '；首次使用请从应用菜单打开并授予所需权限。')
 
 
+def quit_mac_app(pid):
+    # CrossDesk ignores SIGTERM. Ask AppKit to quit this instance normally.
+    script = '''ObjC.import("AppKit")
+function run(argv) {
+    const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]))
+    if (ObjC.unwrap(app.bundleIdentifier) !== "cn.crossdesk.app" || !app.terminate)
+        throw Error("CrossDesk 未接受退出请求")
+}'''
+    sp.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', script, str(pid)], check=True, timeout=5)
+
+
+def mac_status(action):
+    program = MAC_APP / 'Contents/MacOS/CrossDesk'
+    pid = mac_runtime.job_pid('CrossDesk', program)
+    processes = sp.check_output(['/bin/ps', '-U', str(os.getuid()), '-o', 'pid=,comm='],
+                                text=True, timeout=5)
+    running = [int(parts[0]) for line in processes.splitlines()
+               if len(parts := line.split(None, 1)) == 2 and parts[1] == str(program)]
+    if not running and not pid:
+        print('CrossDesk 未运行，保留关闭状态')
+        return 0
+    expected = (program, program.stat().st_ino)
+    loaded = [mac_runtime.mapped_binary(p) for p in running]
+    if loaded and all(item == expected for item in loaded) and action != 'restart':
+        print(f'CrossDesk 运行文件与安装版本一致（PID {running[0]}）')
+        return 0
+    if not pid or running != [pid] or loaded[0][0] != program:
+        print('[PENDING] 无法确认 CrossDesk 由登录服务独立管理，请手动退出后重新打开')
+        return 2
+    if action == 'check':
+        print(f'[PENDING] CrossDesk PID {pid} 仍加载旧文件，空闲时运行 wb crossdesk restart')
+        return 2
+    if os.environ.get('SSH_CONNECTION') or not mac_runtime.idle_sockets(pid, signaling_port=9099):
+        print('[PENDING] CrossDesk 可能有远程会话，请在本机空闲时运行 wb crossdesk restart')
+        return 2
+    mac_runtime.restart('CrossDesk', program, pid, lambda new: mac_runtime.mapped_binary(new) == expected,
+                        quit_app=quit_mac_app)
+    return 0
+
+
+def linux_status(root, host, action):
+    portable = host in ('steamdeck', 'fedora')
+    parent = root / 'apps/crossdesk'
+    relative = Path('payload/usr/lib/crossdesk/crossdesk-bin')
+    program = parent / 'current' / relative if portable else Path('/usr/lib/crossdesk/crossdesk-bin')
+    launcher = root / 'bin/crossdesk' if portable else Path('/usr/bin/crossdesk')
+
+    def instances():
+        found = {}
+        for pid, path in linux.processes('crossdesk-bin'):
+            if portable:
+                if path.is_relative_to(parent) and path.relative_to(parent).parts[1:] == relative.parts:
+                    found[pid] = path
+            elif path == program:
+                found[pid] = path
+        return found
+
+    def ready():
+        active = instances()
+        if not active:
+            return False
+        if len(active) != 1 or not linux.matches(next(iter(active)), program):
+            raise linux.Pending('检测到其他 CrossDesk 实例')
+        return True
+
+    try:
+        running = instances()
+        if not running:
+            print('CrossDesk 未运行，保留关闭状态')
+            return 0
+        if action != 'restart' and all(linux.matches(p, program) for p in running):
+            print('CrossDesk 运行文件与安装版本一致')
+            return 0
+        if len(running) != 1:
+            raise linux.Pending('检测到多个实例')
+        pid = next(iter(running))
+        if action == 'check':
+            raise linux.Pending(f'PID {pid} 仍加载旧文件')
+
+        def still_old():
+            return instances() == running and (action == 'restart' or not linux.matches(pid, program))
+
+        linux.restart_desktop(pid, launcher, root / 'logs/crossdesk.log', still_old, ready)
+        print('[OK] CrossDesk 已重启并核对运行文件')
+        return 0
+    except (linux.Pending, PermissionError, ProcessLookupError, FileNotFoundError) as error:
+        print(f'[PENDING] CrossDesk {error}，空闲时在本机桌面运行 wb crossdesk restart 或手动重开')
+        return 2
+
+
+def runtime_status(root, host, action):
+    return mac_status(action) if host == 'macos' else linux_status(root, host, action)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['list', 'check', 'install', 'update'])
+    parser.add_argument('action', choices=['list', 'check', 'install', 'update', 'restart'])
     args = parser.parse_args()
     root = Path(os.environ.get('SOFTWARE_HOME', str(Path.home() / 'Software'))).expanduser().resolve()
     host = detect()
+    if args.action == 'restart':
+        if not check(root, host):
+            raise RuntimeError('CrossDesk 未安装')
+        return runtime_status(root, host, 'restart')
     if args.action in ('list', 'check'):
         ready = check(root, host) if args.action == 'check' else installed(root, host)
+        if ready and args.action == 'check':
+            print('CrossDesk 已安装 ' + version(root, host))
+            return runtime_status(root, host, 'check')
         print(('[OK] ' if ready else '[MISSING] ') + 'CrossDesk ' + (version(root, host) if ready else ''))
         print('位置：', MAC_APP if host == 'macos' else '/usr/bin/crossdesk' if host in ('ubuntu', 'debian') else root / 'bin/crossdesk')
         return int(args.action == 'check' and not ready)
     install(root, host, update=args.action == 'update')
+    if args.action == 'update':
+        return runtime_status(root, host, 'upgrade')
     return 0
 
 
 if __name__ == '__main__':
     try:
         raise SystemExit(main())
-    except (RuntimeError, OSError, ValueError, sp.CalledProcessError, tarfile.TarError) as error:
+    except (RuntimeError, OSError, ValueError, sp.SubprocessError, tarfile.TarError) as error:
         print('crossdesk: ' + str(error), file=sys.stderr)
         raise SystemExit(1)

@@ -17,6 +17,8 @@ import time
 import urllib.error
 import urllib.request
 
+import mac_runtime
+import linux_runtime as linux
 from software import atomic_link, fetch, receipt, run
 
 UPSTREAM = 'https://github.com/ollama/ollama'
@@ -155,7 +157,7 @@ def install(root, host, update=False):
     verify(app / 'launch/ollama')
     atomic_link(app, current, root)
     atomic_link(current / 'launch/ollama', binary(root), root)
-    print('Ollama 已安装；运行中的服务使用 wb ollama restart 更新。')
+    print('Ollama 已安装')
 
 
 def service_path(host):
@@ -186,13 +188,68 @@ def apply(root, host):
         run(['systemctl', '--user', 'daemon-reload'])
 
 
-def api_ready():
+def api(path):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f'http://{HOST}/api/tags', timeout=2) as response:
-            return isinstance(json.load(response).get('models'), list)
+        with opener.open(f'http://{HOST}/api/{path}', timeout=2) as response:
+            data = json.load(response)
+            return data if isinstance(data, dict) else {}
     except (OSError, ValueError, urllib.error.URLError):
-        return False
+        return {}
+
+
+def api_ready():
+    return isinstance(api('tags').get('models'), list)
+
+
+def runtime_status(root, host, upgrade=False):
+    mac = host == 'macos'
+    program = binary(root)
+    fragment = service_path(host)
+    current = root / 'apps/ollama/current'
+    installed = json.loads((current / 'receipt.json').read_text())['version'].removeprefix('v')
+    try:
+        pid = mac_runtime.job_pid(LABEL, program) if mac else linux.service_pid(UNIT, fragment)
+        if not pid:
+            print(f'Ollama 已安装 {installed}，Workbench 服务未运行')
+            return 0
+        relative = Path('ollama' if mac else 'bin/ollama')
+        executable = (current / relative).resolve(strict=True)
+        if mac:
+            mapped = mac_runtime.mapped_binary(pid)
+            expected = (executable, executable.stat().st_ino)
+            path, matches = mapped[0], mapped == expected
+        else:
+            path = linux.executable(pid)
+        if not path.is_relative_to(current.parent) or path.relative_to(current.parent).parts[1:] != relative.parts:
+            raise linux.Pending('服务进程不属于当前 Workbench 安装')
+        if not mac:
+            matches = linux.matches(pid, executable)
+        live = api('version').get('version')
+        print(f'Ollama 已安装 {installed}，服务 {live or "未就绪"}（PID {pid}）')
+        if matches and live == installed:
+            return 0
+        if not upgrade:
+            raise linux.Pending('服务未匹配安装版本')
+        if not live or api('ps').get('models') != []:
+            raise linux.Pending('无法确认服务空闲')
+        idle = (mac_runtime.idle_sockets(pid, listener=HOST) if mac else
+                linux.idle_sockets(pid, listener=int(HOST.split(':')[1])))
+        if not idle:
+            raise linux.Pending('存在连接或无法确认监听端口')
+
+        def ready(new):
+            return api('version').get('version') == installed and (
+                mac_runtime.mapped_binary(new) == expected if mac else linux.matches(new, executable))
+
+        if mac:
+            mac_runtime.restart(LABEL, program, pid, ready)
+        else:
+            linux.restart_service(UNIT, fragment, pid, ready)
+        return 0
+    except (linux.Pending, PermissionError, ProcessLookupError) as error:
+        print(f'[PENDING] Ollama {error}，请检查 wb ollama status，空闲时运行 wb ollama restart')
+        return 2
 
 
 def service(root, host, action):
@@ -249,11 +306,16 @@ def main():
     host = os.environ.get('PROFILE_PLATFORM', 'macos' if platform.system() == 'Darwin' else 'linux')
     if args.action in ('install', 'upgrade'):
         install(root, host, args.action == 'upgrade')
+        if args.action == 'upgrade':
+            return runtime_status(root, host, upgrade=True)
     elif args.action in ('list', 'check'):
         if not binary(root).is_file():
             print('Ollama 未安装；运行 wb ollama install')
             return 1 if args.action == 'check' else 0
-        print(str(binary(root)) + '\n' + verify(binary(root)))
+        cli = verify(binary(root))
+        if args.action == 'check':
+            return runtime_status(root, host)
+        print(str(binary(root)) + '\n' + cli)
     elif args.action == 'apply':
         apply(root, host)
     elif args.action == 'pull':
@@ -264,7 +326,10 @@ def main():
             raise RuntimeError('请先运行 wb ollama start')
         run([binary(root), 'pull', model])
     else:
-        return service(root, host, args.action)
+        result = service(root, host, args.action)
+        if not result and args.action == 'restart':
+            return runtime_status(root, host)
+        return result
     return 0
 
 

@@ -365,7 +365,8 @@ def run(action, args, components, repo, root, platform, *, plan_only=False, as_j
             raise RuntimeError('检查结果已被另一轮检查替换，请重新运行 wb system upgrade')
     code=engine.execute(steps,repo,root,platform,precondition=precondition)
     if code:
-        if code != 2 or not any(step.get('deferred_reason') for step in steps):
+        if code != 2 or not any(step.get('deferred_reason') or step['component'] in ('crossdesk', 'ollama')
+                                for step in steps):
             suffix=' '+profile if args else ''
             Console().print(f'部分组件可能已更新。解决问题后请先运行 wb system update{suffix}，再运行 wb system upgrade{suffix}。')
         return code

@@ -133,6 +133,7 @@ def step_label(step):
 def execute_locked(steps, repo, root, platform, env, console, deferred, deferred_components):
     count = sum(step['action'] == 'upgrade' for step in steps)
     upgrading = bool(count)
+    pending_restarts = set()
     compact = upgrading and env.get('WB_VERBOSE') != '1'
     if compact:
         console.heading(f'升级 {count} 项')
@@ -217,6 +218,13 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                                        step['component'] + ' ' + step['action'] + f'（{elapsed(duration)}）',
                                        'ok' if code == 0 else 'warn' if code == 2 else 'error')
                     if code:
+                        # The files are installed. A busy app can wait without
+                        # blocking independent upgrades or their verification.
+                        if (code == 2 and upgrading
+                                and step['component'] in ('crossdesk', 'ollama')
+                                and step['action'] in ('upgrade', 'check')):
+                            pending_restarts.add(step['component'])
+                            continue
                         if code == 2 and step['action'] == 'check' and step['component'] in deferred_components:
                             progress['status'] = 'pending'; save()
                             continue
@@ -224,11 +232,15 @@ def execute_locked(steps, repo, root, platform, env, console, deferred, deferred
                         console.print('已停止。请检查上方输出和日志。')
                         console.table([('日志', log)])
                         return code
-            if deferred:
+            if pending_restarts or deferred:
                 record['status'] = 'pending'; save()
-                completed = sum(step['status'] == 'ok' for step in record['steps'])
-                console.status('PENDING', f'{completed} 个步骤完成；{len(deferred)} 个任务仍需在 Deck 本机执行', 'warn')
-                console.table([('本机执行', shlex.join(step['manual_command'])) for step in deferred])
+                if pending_restarts:
+                    console.status('PENDING', '待重启或核实运行版本  ' + '、'.join(sorted(pending_restarts)), 'warn')
+                    console.table([('日志', log)])
+                if deferred:
+                    completed = sum(step['status'] == 'ok' for step in record['steps'])
+                    console.status('PENDING', f'{completed} 个步骤完成，{len(deferred)} 个任务仍需在 Deck 本机执行', 'warn')
+                    console.table([('本机执行', shlex.join(step['manual_command'])) for step in deferred])
                 console.table([('运行记录', receipt)])
                 return 2
             record['status'] = 'ok'; save()
