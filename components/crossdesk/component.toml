@@ -15,7 +15,7 @@ description = "列出安装版本与位置"
 description = "检查安装、运行依赖和进程实际加载的文件"
 
 [actions.restart]
-description = "在本机桌面重启空闲的 CrossDesk，已关闭时保持关闭"
+description = "在原图形会话重启空闲的 CrossDesk，支持 SSH 和游戏模式"
 
 [actions.install]
 description = "安装官方最新正式版，保留已有安装"

@@ -52,6 +52,8 @@ def idle_sockets(pid, *, signaling_port=None, listener=None):
         if 'PTCP' not in fields:
             return False
         if 'TST=LISTEN' in fields:
+            if any(f.startswith('TQR=') and f != 'TQR=0' for f in fields):
+                return False
             if listener and 'n' + listener in fields:
                 listener = None
             continue

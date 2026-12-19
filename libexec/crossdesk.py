@@ -301,8 +301,8 @@ def mac_status(action):
     if action == 'check':
         print(f'[PENDING] CrossDesk PID {pid} 仍加载旧文件，空闲时运行 wb crossdesk restart')
         return 2
-    if os.environ.get('SSH_CONNECTION') or not mac_runtime.idle_sockets(pid, signaling_port=9099):
-        print('[PENDING] CrossDesk 可能有远程会话，请在本机空闲时运行 wb crossdesk restart')
+    if not mac_runtime.idle_sockets(pid, signaling_port=9099):
+        print('[PENDING] CrossDesk 可能有远程桌面连接，空闲时运行 wb crossdesk restart')
         return 2
     mac_runtime.restart('CrossDesk', program, pid, lambda new: mac_runtime.mapped_binary(new) == expected,
                         quit_app=quit_mac_app)
@@ -355,7 +355,7 @@ def linux_status(root, host, action):
         print('[OK] CrossDesk 已重启并核对运行文件')
         return 0
     except (linux.Pending, PermissionError, ProcessLookupError, FileNotFoundError) as error:
-        print(f'[PENDING] CrossDesk {error}，空闲时在本机桌面运行 wb crossdesk restart 或手动重开')
+        print(f'[PENDING] CrossDesk {error}，空闲时运行 wb crossdesk restart 或手动重开')
         return 2
 
 

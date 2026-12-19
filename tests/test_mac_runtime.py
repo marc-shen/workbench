@@ -47,7 +47,9 @@ class MacRuntimeTests(unittest.TestCase):
             read.return_value = listener
             self.assertTrue(mac.idle_sockets(12, listener=ollama.HOST))
             self.assertFalse(mac.idle_sockets(12, listener='other:11434'))
-            read.return_value += signal
+            read.return_value = listener + 'TQR=1\n'
+            self.assertFalse(mac.idle_sockets(12, signaling_port=9099))
+            read.return_value = listener + signal
             self.assertTrue(mac.idle_sockets(12, signaling_port=9099))
             self.assertFalse(mac.idle_sockets(12, listener=ollama.HOST))
             for extra in [signal, 'f3\nPUDP\nn*:8000\n', signal.replace('9099', '443')]:
@@ -99,13 +101,12 @@ class MacRuntimeTests(unittest.TestCase):
             self.assertEqual(crossdesk.mac_status('upgrade'), 2)
             job.return_value = 12
             self.assertEqual(crossdesk.mac_status('check'), 2)
-            idle.return_value = False
-            self.assertEqual(crossdesk.mac_status('upgrade'), 2)
-            idle.return_value = True
             with patch.dict(os.environ, SSH_CONNECTION='remote'):
+                idle.return_value = False
                 self.assertEqual(crossdesk.mac_status('upgrade'), 2)
-            restart.assert_not_called()
-            self.assertEqual(crossdesk.mac_status('upgrade'), 0)
+                restart.assert_not_called()
+                idle.return_value = True
+                self.assertEqual(crossdesk.mac_status('upgrade'), 0)
             restart.assert_called_once()
             self.assertIs(restart.call_args.kwargs['quit_app'], crossdesk.quit_mac_app)
             ready = restart.call_args.args[3]

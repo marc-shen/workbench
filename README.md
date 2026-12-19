@@ -33,9 +33,8 @@ macOS 使用官方 PKG（验证签名与 Gatekeeper，复用终端 sudo 授权�
 首次使用从应用菜单打开 CrossDesk，按系统提示授予屏幕录制、辅助功能等权限。
 
 升级后会核对 CrossDesk 进程实际加载的文件。程序原本关闭时保持关闭。只有一个旧实例且能确认空闲时，才会请求退出并重新打开。
-macOS 只处理登录服务管理的实例。Linux 只处理当前用户在同一图形桌面启动的标准实例，保留 `--autostart` 参数。
-通过 SSH 操作、处于 Steam 游戏模式、发现可能的远程连接或无法确认进程归属时，保留原进程并提示稍后处理。
-连接检查允许监听端口和一条通往 9099 端口的信令连接，无法保证识别所有会话。自定义启动参数或多个实例请手动重开。
+通过 SSH 或在 Steam 游戏模式下也可以重启。macOS 通过原登录服务重开。Linux 先验证原进程使用的本机 X11 或 Wayland 显示，再在原图形会话启动，保留 `--autostart`、Gamescope 和缩放设置。通过 SSH、Steam 或不同会话操作时使用临时的用户级 systemd 服务，断开 SSH 后仍可运行。
+发现可能的远程桌面连接、原显示不可用或无法确认进程归属时，保留原进程并提示稍后处理。连接检查允许空闲的监听端口和一条通往 9099 端口的信令连接，无法保证识别所有会话。自定义启动参数或多个实例请手动重开。
 
 Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/crossdesk`。
 启动器在 Gamescope 下默认设置 `WINIT_X11_SCALE_FACTOR=1`，避免连接窗口因自动缩放超出屏幕。
@@ -45,7 +44,7 @@ Steam Deck 游戏模式下，请让 Steam 快捷方式指向 `~/Software/bin/cro
 wb crossdesk install  # 补齐缺失安装，Steam Deck 同时检查旧版启动器
 wb crossdesk upgrade   # 查询并安装官方最新正式版
 wb crossdesk check    # 核对运行文件，Linux 同时检查动态库
-wb crossdesk restart  # 在本机桌面重启已运行且空闲的实例
+wb crossdesk restart  # 在原图形会话重启已运行且空闲的实例，支持 SSH
 wb crossdesk list     # 查看本机版本与安装位置，不联网
 ```
 

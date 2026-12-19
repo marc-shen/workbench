@@ -26,20 +26,59 @@ class RuntimeTests(unittest.TestCase):
         self.pid.mkdir(parents=True)
         self.enterContext(patch.object(linux, 'PROC', self.proc))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.env = {'XDG_SESSION_ID': '5', 'DISPLAY': ':1', 'XDG_RUNTIME_DIR': '/run/user/1000'}
+        self.env = {'XDG_SESSION_ID': '5', 'DISPLAY': ':1', 'XDG_RUNTIME_DIR': f'/run/user/{os.getuid()}'}
         self.enterContext(patch.dict(os.environ, self.env, clear=True))
         (self.pid / 'environ').write_bytes(b'\0'.join(f'{k}={v}'.encode() for k, v in self.env.items()))
         (self.pid / 'cmdline').write_bytes(b'crossdesk-bin\0--autostart\0')
 
-    def test_desktop_requires_local_matching_non_game_session_and_safe_args(self):
-        self.assertEqual(linux.desktop_args(123), ['--autostart'])
-        for env in ({'DISPLAY': ':2'}, {'XDG_SESSION_ID': '1'}, {'SSH_CONNECTION': 'remote'},
-                    {'XDG_CURRENT_DESKTOP': 'gamescope'}, {'SteamGameId': '9'}):
-            with self.subTest(env=env), patch.dict(os.environ, env), self.assertRaises(linux.Pending):
-                linux.desktop_args(123)
+    def test_ssh_reopens_in_original_session_without_copying_private_environment(self):
+        (self.pid / 'environ').write_bytes((self.pid / 'environ').read_bytes() +
+            b'\0LD_PRELOAD=/tmp/bad.so\0API_TOKEN=secret\0SSH_CLIENT=remote')
+        with patch.dict(os.environ, DISPLAY='localhost:10.0', SSH_CONNECTION='remote', XDG_SESSION_ID='99'), \
+                patch.object(sp, 'run') as probe:
+            command = linux.desktop_command(123, 'launcher', 'app.log')
+        for cmd in (command, probe.call_args.args[0]):
+            self.assertEqual(cmd[:2], ['/usr/bin/systemd-run', '--user'])
+            self.assertIn('DISPLAY=:1', cmd)
+            self.assertIn('XDG_SESSION_ID=5', cmd)
+            self.assertNotIn('secret', str(cmd))
+            self.assertNotIn('SSH_', str(cmd))
+            self.assertNotIn('LD_PRELOAD', str(cmd))
+        self.assertEqual(command[-2:], ['launcher', '--autostart'])
+
+    def test_gamescope_detaches_even_without_ssh(self):
+        (self.pid / 'environ').write_bytes(b'DISPLAY=:1\0XDG_CURRENT_DESKTOP=gamescope\0SteamGameId=9'
+                                          b'\0XDG_SESSION_ID=5\0WINIT_X11_SCALE_FACTOR=1.5')
+        with patch.object(sp, 'run'):
+            cmd = linux.desktop_command(123, 'launcher', 'app.log')
+        self.assertIn('--collect', cmd)
+        self.assertIn('XDG_CURRENT_DESKTOP=gamescope', cmd)
+        self.assertIn('WINIT_X11_SCALE_FACTOR=1.5', cmd)
+        self.assertIn('SteamGameId=9', cmd)
+
+    def test_no_signal_if_display_fails_or_connection_appears_during_probe(self):
+        launcher = self.root / 'launcher'
+        launcher.touch(mode=0o700)
+        with patch.object(os, 'pidfd_open', create=True, side_effect=lambda _: os.open(os.devnull, os.O_RDONLY)), \
+                patch.object(linux.signal, 'pidfd_send_signal', create=True) as send, \
+                patch.object(linux, 'idle_sockets', side_effect=[True, True, False]), \
+                patch.object(sp, 'run', side_effect=[sp.CalledProcessError(1, 'probe'), None]):
+            for reason in ('图形会话', '远程会话'):
+                with self.assertRaisesRegex(linux.Pending, reason):
+                    linux.restart_desktop(123, launcher, self.root / 'app.log', lambda: True, lambda: False)
+            send.assert_not_called()
+
+    def test_invalid_display_or_custom_command_deferred(self):
+        for env in (b'', b'DISPLAY=localhost:10.0', b'WAYLAND_DISPLAY=/tmp/other',
+                    b'DISPLAY=:0\0XDG_RUNTIME_DIR=/tmp/other'):
+            (self.pid / 'environ').write_bytes(env)
+            with self.assertRaises(linux.Pending):
+                linux.desktop_session(123)
+        (self.pid / 'environ').write_bytes(b'WAYLAND_DISPLAY=wayland-0')
+        self.assertEqual(linux.desktop_session(123)[0]['WAYLAND_DISPLAY'], 'wayland-0')
         (self.pid / 'cmdline').write_bytes(b'crossdesk-bin\0--custom\0')
         with self.assertRaises(linux.Pending):
-            linux.desktop_args(123)
+            linux.desktop_session(123)
 
     def test_idle_requires_known_tcp_sockets_and_no_data_connections(self):
         net = self.pid / 'net'
@@ -52,6 +91,10 @@ class RuntimeTests(unittest.TestCase):
         tcp.write_text('header\n 0: 0100007F:2CAA 00000000:0000 0A 0 0 0 0 0 111\n')
         self.assertTrue(linux.idle_sockets(123, listener=11434))
         self.assertFalse(linux.idle_sockets(123, listener=443))
+        normal = tcp.read_text()
+        tcp.write_text(normal.replace('0A 0 ', '0A 00000000:00000001 '))
+        self.assertFalse(linux.idle_sockets(123, signaling_port=9099))
+        tcp.write_text(normal)
         tcp.write_text(tcp.read_text() + ' 1: 00000000:0000 0100007F:238B 01 0 0 0 0 0 112\n')
         self.assertFalse(linux.idle_sockets(123, listener=11434))
         self.assertTrue(linux.idle_sockets(123, signaling_port=9099))
@@ -170,3 +213,5 @@ class LiveProcTests(unittest.TestCase):
             self.assertTrue(linux.idle_sockets(os.getpid(), listener=address[1]))
             with socket.create_connection(address):
                 self.assertFalse(linux.idle_sockets(os.getpid(), listener=address[1]))
+                with server.accept()[0]:
+                    self.assertFalse(linux.idle_sockets(os.getpid(), listener=address[1]))

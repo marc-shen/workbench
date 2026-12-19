@@ -41,7 +41,7 @@
 
 在 macOS、Steam Deck、Fedora、Ubuntu 和 Debian 上，升级 CrossDesk 和 Ollama 时会检查运行版本，自动重启空闲且仍在用旧版的托管进程。原本关闭的程序保持关闭。发现可能的远程会话、模型占用或其他活动连接时，会显示 `[PENDING]` 并继续其余升级，最后返回 2。可用 `wb crossdesk check` 或 `wb ollama check` 复查，等空闲后按提示重启。仅执行 `update` 或 `check` 不会重启程序。
 
-通过 SSH 升级或在 Steam 游戏模式下升级时，不会跨会话重开 CrossDesk。可回到原图形桌面运行 `wb crossdesk restart`。Linux 上的 Ollama 通过用户级 systemd 的 `try-restart` 刷新，独立于图形会话。
+通过 SSH 或在 Steam 游戏模式下执行升级和 `wb crossdesk restart` 时，空闲的 CrossDesk 可以在原图形会话重开。Linux 会先验证原显示可用，通过 SSH 或 Steam 操作时由临时的用户级 systemd 服务启动，避免 SSH 断开影响应用。检测到远程桌面连接、连接正在排队或原图形会话不可用时，保留原进程并显示 `[PENDING]`。Linux 上的 Ollama 通过用户级 systemd 的 `try-restart` 刷新，独立于图形会话。
 
 日志位于 `~/Software/logs/workbench-*.log`，保留安装器输出的命令、下载进度、续传记录、错误和步骤退出码。升级失败时会显示日志路径。需要在终端查看全部步骤和原始输出时，可用 `WB_VERBOSE=1 wb system upgrade`。
 
