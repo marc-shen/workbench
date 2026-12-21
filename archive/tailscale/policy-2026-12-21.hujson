@@ -1,0 +1,142 @@
+{
+	"derpMap": {
+		"OmitDefaultRegions": false,
+		"Regions": {
+			"900": {
+				"RegionID":   900,
+				"RegionCode": "bjaliyun",
+				"RegionName": "Beijing Aliyun",
+				"Nodes": [{
+					"Name":     "900a",
+					"RegionID": 900,
+					"HostName": "123.57.180.190",
+					"IPv4":     "123.57.180.190",
+					"IPv6":     "none",
+					"CertName": "sha256-raw:6b4856758a4c2b4890f2b047df3f16f26307162b9405dc364767d2492f79563c",
+				}],
+			},
+		},
+	},
+	"tagOwners": {
+		"tag:derp":         ["autogroup:admin"],
+		"tag:exit":         ["autogroup:admin"],
+		"tag:trusted":      ["autogroup:admin"],
+		"tag:inbound-only": ["autogroup:admin"],
+		"tag:share":        ["autogroup:admin"],
+	},
+
+	// 自动批准 exit 和 share 设备提供出口及子网路由服务
+	"autoApprovers": {
+		"exitNode": ["tag:exit", "tag:share"],
+		"routes": {
+			"10.0.0.0/8":     ["tag:exit", "tag:share"],
+			"172.16.0.0/12":  ["tag:exit", "tag:share"],
+			"192.168.0.0/16": ["tag:exit", "tag:share"],
+		},
+	},
+
+	"grants": [
+		// 允许本网络成员设备和带标签的设备访问 DERP 中继端口
+		{
+			"src": ["autogroup:member", "autogroup:tagged"],
+			"dst": ["tag:derp"],
+			"ip":  ["tcp:443", "udp:3478"],
+		},
+		// 同一用户的普通个人设备之间互相访问
+		{
+			"src": ["autogroup:member"],
+			"dst": ["autogroup:self"],
+			"ip":  ["*"],
+		},
+
+		// 普通个人设备和可信设备可以访问所有类型的标签设备
+		{
+			"src": ["autogroup:member", "tag:trusted"],
+			"dst": [
+				"tag:exit",
+				"tag:trusted",
+				"tag:inbound-only",
+				"tag:share",
+			],
+			"ip": ["*"],
+		},
+
+		// 可信设备可以主动访问普通个人设备
+		{
+			"src": ["tag:trusted"],
+			"dst": ["autogroup:member"],
+			"ip":  ["*"],
+		},
+
+		// 普通个人设备和可信设备可以通过 exit 和 share 节点上网
+		{
+			"src": ["autogroup:member", "tag:trusted"],
+			"dst": ["autogroup:internet"],
+			"via": ["tag:exit", "tag:share"],
+			"ip":  ["*"],
+		},
+
+		// 普通个人设备和可信设备可以访问 exit 和 share 的子网
+		{
+			"src": ["autogroup:member", "tag:trusted"],
+			"dst": [
+				"10.0.0.0/8",
+				"172.16.0.0/12",
+				"192.168.0.0/16",
+			],
+			"via": ["tag:exit", "tag:share"],
+			"ip":  ["*"],
+		},
+
+		// 外部共享用户可以访问已向其共享的 share 设备
+		{
+			"src": ["autogroup:shared"],
+			"dst": ["tag:share"],
+			"ip":  ["*"],
+		},
+
+		// 外部共享用户可以通过已共享的 share 出口节点上网
+		{
+			"src": ["autogroup:shared"],
+			"dst": ["autogroup:internet"],
+			"via": ["tag:share"],
+			"ip":  ["*"],
+		},
+	],
+
+	"ssh": [
+		// 普通个人设备通过 Tailscale SSH 登录自己的设备
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+
+		// 普通个人设备通过 Tailscale SSH 登录带标签的设备
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst": [
+				"tag:exit",
+				"tag:trusted",
+				"tag:inbound-only",
+				"tag:share",
+			],
+			"users": ["autogroup:nonroot", "root"],
+		},
+
+		// 可信设备通过 Tailscale SSH 登录带标签的设备
+		{
+			"action": "accept",
+			"src":    ["tag:trusted"],
+			"dst": [
+				"tag:exit",
+				"tag:trusted",
+				"tag:inbound-only",
+				"tag:share",
+			],
+			"users": ["autogroup:nonroot", "root"],
+		},
+	],
+}
