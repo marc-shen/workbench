@@ -9,9 +9,11 @@ Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo
 
 1. 在 macOS 蓝牙设置中连接手柄，或用支持数据传输的 USB 线连接。
 2. 运行 `workbench gamepad install` 和 `workbench gamepad start`。整机安装已包含第一步。
-3. 点击菜单栏手柄图标，选「授权辅助功能…」。在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。如果列表中没有它，点击「+」，按 ⌘⇧G 输入 `~/Software/apps/gamepad/current/`，选中 `Workbench Gamepad.app`。自定义安装目录可通过 `workbench gamepad list` 查看。
+3. 通过「WB → Xbox 手柄 → 打开手柄控制菜单」或独立手柄图标选择「授权辅助功能…」。在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。如果列表中没有它，点击「+」，按 ⌘⇧G 输入 `~/Software/apps/gamepad/current/`，选中 `Workbench Gamepad.app`。自定义安装目录可通过 `workbench gamepad list` 查看。
 4. 运行 `workbench gamepad status`。显示「遥控中」后先松开所有按钮、摇杆和扳机，再推动摇杆。未授权时不会发送键鼠事件。若授权后状态仍未变化，退出并重新打开应用。
 
+同一安装目录的 WB 菜单栏运行时，手柄会收起单独的图标。退出 WB 后图标自动恢复，手柄仍可使用。
+旧版手柄若仍显示独立图标，更新并重启手柄应用后即可合并。两个应用各自保留登录启动选项。
 一次控制一只 macOS 识别为 Xbox 的手柄。断开后会等待重连或接管下一只可用的 Xbox 手柄。
 当前应用即使在后台也会接收输入，快捷键作用于前台窗口。玩游戏前请按 **View + Menu** 暂停，
 也可点菜单栏「暂停遥控」。再次按组合键或点菜单可恢复。应用记住暂停状态。
@@ -70,6 +72,8 @@ workbench gamepad status   # 查看运行状态、手柄和 Share 键
 workbench gamepad check    # 校验应用签名与映射，无需手柄或授权
 workbench gamepad stop     # 退出应用，不影响登录启动设置
 workbench gamepad start    # 打开应用，重复执行不会创建第二个实例
+workbench gamepad open     # 再次打开正在运行的应用，显示手柄控制菜单
+workbench gamepad restart  # 只重启手柄应用
 workbench gamepad enable   # 从下次登录自动打开
 workbench gamepad disable  # 取消登录启动，保留当前运行状态
 workbench gamepad update   # 比较已安装版本与当前 Workbench 源码

@@ -9,6 +9,11 @@ action = "install"
 args = []
 
 [[install]]
+component = "menubar"
+action = "install"
+args = []
+
+[[install]]
 component = "mihomo"
 action = "install"
 args = []
@@ -40,6 +45,11 @@ args = []
 
 [[check]]
 component = "gamepad"
+action = "check"
+args = []
+
+[[check]]
+component = "menubar"
 action = "check"
 args = []
 

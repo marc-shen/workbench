@@ -1,0 +1,42 @@
+schema = 1
+name = "menubar"
+kind = "command"
+description = "Workbench 菜单栏与服务状态"
+platforms = ["macos"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/menubar.py"]
+arguments = ""
+
+[actions.list]
+description = "查看菜单栏安装位置和登录启动设置"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+
+[actions.install]
+description = "编译并安装菜单栏应用"
+
+[actions.upgrade]
+description = "按本地源码更新菜单栏"
+
+[actions.update]
+description = "对比本地源码和已安装版本"
+
+[actions.check]
+description = "校验应用签名与菜单配置"
+
+[actions.start]
+description = "打开 WB 菜单栏"
+
+[actions.stop]
+description = "退出菜单栏，保留各后台服务"
+
+[actions.restart]
+description = "重新打开菜单栏"
+
+[actions.status]
+description = "查看菜单栏及各服务状态"
+
+[actions.enable]
+description = "登录时自动打开菜单栏"
+
+[actions.disable]
+description = "取消菜单栏登录启动"

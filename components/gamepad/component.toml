@@ -24,6 +24,12 @@ description = "查看应用状态并只读检测 Xbox 手柄"
 [actions.start]
 description = "打开菜单栏应用"
 
+[actions.restart]
+description = "重新启动手柄遥控，保留当前映射"
+
+[actions.open]
+description = "打开手柄控制菜单"
+
 [actions.stop]
 description = "退出此安装目录中的手柄应用"
 

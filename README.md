@@ -134,6 +134,27 @@ workbench texlive install
 Homebrew、dnf、apt、uv、Pixi、nvm 是安装方式，不作为软件用途分类。
 Environment Modules 的 `module load/list/unload` 保持原有含义。
 
+## macOS 的 WB 菜单栏
+
+点击屏幕顶部的 **WB** 查看 Tailscale、Mihomo、Xbox 手柄、Emacs 和 Ollama 的状态。
+展开子菜单可打开对应应用或面板，以及启动、停止和重启服务。网络模式和节点仍在原客户端里设置。
+菜单打开时异步刷新，每分钟自动检查一次。退出菜单栏会保留各服务的运行状态。
+
+```sh
+workbench menubar install   # macOS 完整安装已包含
+workbench menubar start     # 打开 WB
+workbench menubar status    # 在终端查看菜单栏及五项服务
+workbench menubar enable    # 可选，从下次登录时自动打开
+workbench menubar disable   # 取消登录启动
+workbench menubar restart   # 更新菜单栏后重新打开
+workbench menubar stop      # 仅退出 WB
+```
+
+菜单复用当前 Software 目录、服务定义及现有 Workbench 命令。个人版 Tailscale 的连接和断开沿用已有 VPN 授权。
+Mihomo 和服务器版 Tailscale 的启停会打开终端运行对应命令，按原流程验证管理员权限。
+打开 Mihomo 面板、查看状态和管理普通用户服务均无需给 WB 授予辅助功能权限。
+Emacs 的停止和重启会关闭窗口，请先保存文件。Ollama 入口打开本机 API 地址。
+
 ## 用 Xbox 手柄遥控 Mac
 
 macOS 完整安装包含 **Workbench Gamepad**。旧工作站可单独运行以下命令。
@@ -144,7 +165,8 @@ workbench gamepad start
 workbench gamepad status
 ```
 
-用蓝牙或 USB 连接 Xbox 手柄。点击菜单栏的手柄图标，选择「授权辅助功能…」，
+用蓝牙或 USB 连接 Xbox 手柄。在「WB → Xbox 手柄 → 打开手柄控制菜单」中选择「授权辅助功能…」，
+单独运行手柄应用时通过手柄图标进入。
 在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。
 只需授权这个应用。摇杆移动光标，A 点击或拖拽，LT / RT 滚动，X 发送空格。
 **同时按 View 和 Menu 可暂停或恢复**，玩游戏前建议先暂停。按下右摇杆会向当前应用发送 ⌘W。

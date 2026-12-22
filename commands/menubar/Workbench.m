@@ -1,0 +1,222 @@
+#import <Cocoa/Cocoa.h>
+
+static NSRunningApplication *instance(void) {
+    NSBundle *bundle = NSBundle.mainBundle;
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle.bundleIdentifier]) {
+        if (app.processIdentifier != getpid() && [app.bundleURL.path isEqual:bundle.bundlePath]) return app;
+    }
+    return nil;
+}
+
+static NSString *setting(NSString *key) {
+    return [NSBundle.mainBundle objectForInfoDictionaryKey:key];
+}
+
+// Run off the main thread. Only snapshot emits data for the menu. Raw CLI logs
+// may include network details, so never render them in an alert or a tooltip.
+static NSData *invoke(NSArray *args) {
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:setting(@"WBPython")];
+    task.arguments = [@[@"-B", setting(@"WBHelper")] arrayByAddingObjectsFromArray:args];
+    NSMutableDictionary *env = NSProcessInfo.processInfo.environment.mutableCopy;
+    env[@"SOFTWARE_HOME"] = setting(@"WBRoot");
+    env[@"PATH"] = [setting(@"WBRoot") stringByAppendingString:@"/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"];
+    task.environment = env;
+    task.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    NSPipe *pipe = [NSPipe pipe];
+    task.standardOutput = pipe;
+    if (![task launchAndReturnError:nil]) return nil;
+    NSData *data = [pipe.fileHandleForReading readDataToEndOfFile];
+    [task waitUntilExit];
+    return task.terminationStatus == 0 ? data : nil;
+}
+
+static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id target, SEL action) {
+    NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:@""];
+    item.target = target;
+    if (symbol) item.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:title];
+    return item;
+}
+
+@interface Workbench : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@end
+
+@implementation Workbench {
+    NSStatusItem *_item;
+    NSMenu *_menu;
+    NSMutableDictionary<NSString *, NSMenuItem *> *_rows;
+    NSDictionary *_states;
+    NSString *_busy;
+    BOOL _refreshing;
+    BOOL _again;
+}
+
+- (void)render {
+    for (NSString *key in _rows) {
+        NSMenuItem *row = _rows[key];
+        NSString *state = [_busy isEqual:key] ? @"执行中…" : _states[key] ?: @"正在读取…";
+        NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:row.representedObject];
+        [title appendAttributedString:[[NSAttributedString alloc] initWithString:[@"   " stringByAppendingString:state]
+            attributes:@{NSForegroundColorAttributeName:NSColor.secondaryLabelColor,
+                         NSFontAttributeName:[NSFont menuFontOfSize:12]}]];
+        row.attributedTitle = title;
+        BOOL stopped = [@[@"未运行", @"已停止", @"已断开"] containsObject:state];
+        BOOL missing = [@[@"未配置", @"未安装"] containsObject:state];
+        for (NSMenuItem *entry in row.submenu.itemArray) {
+            NSString *action = [entry.representedObject lastObject];
+            if (!action) continue;
+            if ([action isEqual:@"open"]) {
+                entry.enabled = !_busy && !missing && (!stopped || ![key isEqual:@"gamepad"]);
+            } else {
+                entry.enabled = !_busy && !missing && ([action isEqual:@"start"] ? stopped : !stopped);
+                if ([@[@"状态未知", @"待登录", @"待批准", @"控制器无响应"] containsObject:state])
+                    entry.enabled = !_busy;
+                if (!_states) entry.enabled = NO;
+            }
+        }
+    }
+}
+
+- (void)refresh {
+    if (_refreshing) {
+        _again = YES;
+        return;
+    }
+    _refreshing = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSData *data = invoke(@[@"snapshot"]);
+        NSDictionary *states = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_refreshing = NO;
+            if ([states isKindOfClass:NSDictionary.class]) self->_states = states;
+            else {
+                NSMutableDictionary *unknown = [NSMutableDictionary dictionary];
+                for (NSString *key in self->_rows) unknown[key] = @"状态未知";
+                self->_states = unknown;
+            }
+            [self render];
+            if (self->_again) {
+                self->_again = NO;
+                [self refresh];
+            }
+        });
+    });
+}
+
+- (void)menuWillOpen:(NSMenu *)menu {
+    [self refresh];
+}
+
+- (void)control:(NSMenuItem *)sender {
+    NSArray *pair = sender.representedObject;
+    NSString *key = pair.firstObject, *action = pair.lastObject;
+    if (_busy) return;
+    if ([action isEqual:@"stop"] || [action isEqual:@"restart"]) {
+        NSDictionary *warnings = @{
+            @"emacs": @"此操作会关闭 Emacs 窗口，请先保存所有文件。",
+            @"tailscale": @"当前 Tailscale 连接及依赖它的远程会话可能中断。",
+            @"mihomo": @"代理和 TUN 可能中断。系统服务将通过终端请求管理员验证。",
+            @"ollama": @"正在进行的模型推理可能中断。"
+        };
+        if (warnings[key]) {
+            NSAlert *alert = [NSAlert new];
+            alert.messageText = [sender.title stringByAppendingString:@"？"];
+            alert.informativeText = warnings[key];
+            [alert addButtonWithTitle:@"取消"];
+            [alert addButtonWithTitle:@"继续"];
+            [NSApp activateIgnoringOtherApps:YES];
+            if ([alert runModal] != NSAlertSecondButtonReturn) return;
+        }
+    }
+    _busy = key;
+    [self render];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL ok = invoke([@[@"control"] arrayByAddingObjectsFromArray:pair]) != nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_busy = nil;
+            [self refresh];
+            [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(__unused NSTimer *timer) { [self refresh]; }];
+            if (!ok) {
+                NSAlert *alert = [NSAlert new];
+                alert.messageText = [sender.title stringByAppendingString:@"未完成"];
+                alert.informativeText = [NSString stringWithFormat:@"请检查安装或正在运行的 WB 任务。在终端执行 workbench %@ status 查看状态。", key];
+                [NSApp activateIgnoringOtherApps:YES];
+                [alert runModal];
+            }
+        });
+    });
+}
+
+- (void)addService:(NSString *)key name:(NSString *)name symbol:(NSString *)symbol open:(NSString *)open {
+    NSMenuItem *row = add(_menu, name, symbol, nil, NULL);
+    row.representedObject = name;
+    _rows[key] = row;
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:name];
+    menu.autoenablesItems = NO;
+    row.submenu = menu;
+    BOOL vpn = [key isEqual:@"tailscale"];
+    NSArray *titles = @[open, [vpn ? @"连接 " : @"启动 " stringByAppendingString:name],
+                       [vpn ? @"断开 " : @"停止 " stringByAppendingString:name],
+                       [vpn ? @"重新连接 " : @"重启 " stringByAppendingString:name]];
+    NSArray *symbols = @[@"arrow.up.forward.app", @"play", @"stop", @"arrow.clockwise"];
+    NSArray *actions = @[@"open", @"start", @"stop", @"restart"];
+    for (int i = 0; i < 4; i++) {
+        if (i == 1) [menu addItem:NSMenuItem.separatorItem];
+        NSMenuItem *entry = add(menu, titles[i], symbols[i], self, @selector(control:));
+        entry.representedObject = @[key, actions[i]];
+        if ([key isEqual:@"mihomo"] && i) entry.toolTip = @"通过终端运行现有 WB 命令";
+    }
+}
+
+- (NSMenu *)buildMenu {
+    _rows = [NSMutableDictionary dictionary];
+    _menu = [NSMenu new];
+    _menu.delegate = self;
+    add(_menu, @"Workbench", nil, nil, NULL);
+    [self addService:@"tailscale" name:@"Tailscale" symbol:@"network" open:@"打开 Tailscale"];
+    [self addService:@"mihomo" name:@"Mihomo" symbol:@"globe" open:@"打开 Mihomo 面板"];
+    [_menu addItem:NSMenuItem.separatorItem];
+    [self addService:@"gamepad" name:@"Xbox 手柄" symbol:@"gamecontroller" open:@"打开手柄控制菜单"];
+    [self addService:@"emacs" name:@"Emacs" symbol:@"square.and.pencil" open:@"打开 Emacs Client"];
+    [self addService:@"ollama" name:@"Ollama" symbol:@"cpu" open:@"打开本地 API"];
+    [_menu addItem:NSMenuItem.separatorItem];
+    add(_menu, @"刷新状态", @"arrow.clockwise", self, @selector(refresh)).keyEquivalent = @"r";
+    add(_menu, @"退出 WB 菜单栏", @"power", NSApp, @selector(terminate:)).keyEquivalent = @"q";
+    [self render];
+    return _menu;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+    _item.button.title = @"WB";
+    _item.button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+    _item.button.toolTip = @"Workbench";
+    _item.menu = [self buildMenu];
+    [self refresh];
+    [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *timer) { [self refresh]; }];
+}
+@end
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        if (argc == 2 && !strcmp(argv[1], "--check")) {
+            return [NSFileManager.defaultManager isExecutableFileAtPath:setting(@"WBPython")] &&
+                   [NSFileManager.defaultManager isReadableFileAtPath:setting(@"WBHelper")] ? 0 : 1;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--running")) return instance() ? 0 : 1;
+        if (argc == 2 && !strcmp(argv[1], "--stop")) {
+            NSRunningApplication *app = instance();
+            return !app || [app terminate] ? 0 : 1;
+        }
+        if (argc == 2 && !strcmp(argv[1], "--status")) {
+            puts(instance() ? "WB 菜单栏：运行中" : "WB 菜单栏：未运行");
+            return 0;
+        }
+        [NSApplication sharedApplication];
+        __attribute__((objc_precise_lifetime)) Workbench *delegate = [Workbench new];
+        NSApp.delegate = delegate;
+        [NSApp run];
+    }
+    return 0;
+}

@@ -134,6 +134,16 @@ static void tap(NSString *action) {
 }
 
 - (void)updateDevice {
+    // The shared menu only hosts controls. It never receives input privileges.
+    NSString *path = [NSBundle.mainBundle objectForInfoDictionaryKey:@"WBMenuPath"];
+    BOOL shared = NO;
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:@"org.workbench.menubar"]) {
+        if ([app.bundleURL.path isEqual:path]) {
+            shared = YES;
+            break;
+        }
+    }
+    if (_item.visible == shared) _item.visible = !shared;
     GCController *device = [_controller.extendedGamepad isKindOfClass:GCXboxGamepad.class] &&
                            [GCController.controllers containsObject:_controller] ? _controller : xbox();
     BOOL authorized = CGPreflightPostEventAccess();
@@ -202,6 +212,11 @@ static void tap(NSString *action) {
     _menuOpen = NO;
 }
 
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
+    if (!_menuOpen) [_item.menu popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
+    return NO;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     _path = [NSBundle.mainBundle objectForInfoDictionaryKey:@"WBMappingPath"];
     _mapper = [Mapper new];
@@ -248,7 +263,7 @@ int main(int argc, const char **argv) {
             fprintf(stderr, "无效的按键映射，请检查 %s\n", path.fileSystemRepresentation);
             return 1;
         }
-        if (argc == 2 && (!strcmp(argv[1], "--status") || !strcmp(argv[1], "--stop"))) {
+        if (argc == 2 && (!strcmp(argv[1], "--status") || !strcmp(argv[1], "--stop") || !strcmp(argv[1], "--running"))) {
             BOOL stop = !strcmp(argv[1], "--stop");
             pid_t running = 0;
             for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle.bundleIdentifier]) {
@@ -256,6 +271,7 @@ int main(int argc, const char **argv) {
                 running = app.processIdentifier;
                 if (stop && ![app terminate]) return 1;
             }
+            if (!strcmp(argv[1], "--running")) return running ? 0 : 1;
             if (stop) return 0;
             NSDictionary *info = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"RuntimeStatus"];
             if (running && [info[@"pid"] intValue] == running)
