@@ -12,6 +12,36 @@ static NSString *setting(NSString *key) {
     return [NSBundle.mainBundle objectForInfoDictionaryKey:key];
 }
 
+static void openUpdate(NSWorkspace *workspace, NSURL *script, void (^failed)(void)) {
+    if (!script) { failed(); return; }
+    void (^useTerminal)(void) = ^{
+        NSURL *terminal = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.Terminal"];
+        if (!terminal) { failed(); return; }
+        [workspace openURLs:@[script] withApplicationAtURL:terminal
+              configuration:NSWorkspaceOpenConfiguration.configuration
+            completionHandler:^(__unused NSRunningApplication *app, NSError *error) {
+                if (error) dispatch_async(dispatch_get_main_queue(), failed);
+            }];
+    };
+    NSURL *wezterm = [workspace URLForApplicationWithBundleIdentifier:@"com.github.wez.wezterm"];
+    if (!wezterm) { useTerminal(); return; }
+
+    // A running app ignores new launch arguments on reopen. Use a separate
+    // window and pass the script as $1, never interpolate a path in shell code.
+    NSWorkspaceOpenConfiguration *config = NSWorkspaceOpenConfiguration.configuration;
+    config.createsNewApplicationInstance = YES;
+    config.arguments = @[@"start", @"--always-new-process", @"--class", @"org.workbench.updates",
+                         @"--cwd", NSHomeDirectory(),
+                         @"--", @"/bin/zsh", @"-lc",
+                         @"\"$1\"; rc=$?; printf '\\nWB 退出码 %d，按回车关闭窗口…' \"$rc\"; IFS= read -r reply",
+                         @"wb-update", script.path];
+    [workspace openApplicationAtURL:wezterm configuration:config
+        completionHandler:^(__unused NSRunningApplication *app, NSError *error) {
+            // Never retry a command that ran and returned a nonzero status.
+            if (error) dispatch_async(dispatch_get_main_queue(), useTerminal);
+        }];
+}
+
 // Run off the main thread. Only structured reports feed the UI. Raw CLI logs
 // may include network details, so never render them in an alert or a tooltip.
 static NSData *invoke(NSArray *args) {
@@ -309,7 +339,7 @@ static NSDictionary *gamepadReport(NSString *root) {
     }
 }
 
-// Only explicitly chosen actions open Terminal. The signed bundle contains
+// Only explicitly chosen actions open a terminal. The signed bundle contains
 // each fixed command, including its prefix, alongside the menu description.
 - (void)runUpdate:(NSMenuItem *)sender {
     NSDictionary *entry = sender.representedObject;
@@ -326,21 +356,13 @@ static NSDictionary *gamepadReport(NSString *root) {
         if ([alert runModal] != NSAlertSecondButtonReturn) return;
     }
     NSURL *script = [NSBundle.mainBundle URLForResource:entry[@"script"] withExtension:@"command"];
-    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-    NSURL *terminal = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.Terminal"];
-    void (^failed)(void) = ^{
+    openUpdate(NSWorkspace.sharedWorkspace, script, ^{
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"无法打开更新命令";
         alert.informativeText = [NSString stringWithFormat:@"请在终端执行 %@，或重新安装 WB 菜单栏。", command];
         [NSApp activateIgnoringOtherApps:YES];
         [alert runModal];
-    };
-    if (!script || !terminal) { failed(); return; }
-    [workspace openURLs:@[script] withApplicationAtURL:terminal
-          configuration:NSWorkspaceOpenConfiguration.configuration
-        completionHandler:^(__unused NSRunningApplication *app, NSError *error) {
-            if (error) dispatch_async(dispatch_get_main_queue(), failed);
-        }];
+    });
 }
 
 - (void)addUpdates:(NSDictionary *)item toMenu:(NSMenu *)menu {

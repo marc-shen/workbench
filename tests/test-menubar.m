@@ -4,6 +4,55 @@
 #undef main
 #include <assert.h>
 
+// No real windows or upgrade commands during tests.
+@interface UpdateWorkspace : NSObject
+@property BOOL installed, launchError;
+@property NSWorkspaceOpenConfiguration *config;
+@property NSArray *terminalURLs;
+@end
+
+@implementation UpdateWorkspace
+- (NSURL *)URLForApplicationWithBundleIdentifier:(NSString *)identifier {
+    if ([identifier isEqual:@"com.github.wez.wezterm"])
+        return self.installed ? [NSURL fileURLWithPath:@"/WezTerm.app"] : nil;
+    assert([identifier isEqual:@"com.apple.Terminal"]);
+    return [NSURL fileURLWithPath:@"/Terminal.app"];
+}
+- (void)openApplicationAtURL:(NSURL *)url configuration:(NSWorkspaceOpenConfiguration *)config
+           completionHandler:(void (^)(NSRunningApplication *, NSError *))completion {
+    assert([url.lastPathComponent isEqual:@"WezTerm.app"]);
+    self.config = config;
+    completion(nil, self.launchError ? [NSError errorWithDomain:@"test" code:1 userInfo:nil] : nil);
+}
+- (void)openURLs:(NSArray *)urls withApplicationAtURL:(NSURL *)url
+   configuration:(__unused NSWorkspaceOpenConfiguration *)config
+   completionHandler:(void (^)(NSRunningApplication *, NSError *))completion {
+    assert([url.lastPathComponent isEqual:@"Terminal.app"] && !self.terminalURLs);
+    self.terminalURLs = urls;
+    completion(nil, nil);
+}
+@end
+
+static void testUpdateTerminal(void) {
+    NSURL *script = [NSURL fileURLWithPath:@"/WB user's space/$test.command"];
+    for (int mode = 0; mode < 3; mode++) {
+        UpdateWorkspace *workspace = [UpdateWorkspace new];
+        workspace.installed = mode != 0;
+        workspace.launchError = mode == 2;
+        openUpdate((NSWorkspace *)workspace, script, ^{ assert(false); });
+        if (workspace.launchError)
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        if (workspace.installed) {
+            NSArray *args = workspace.config.arguments;
+            assert(workspace.config.createsNewApplicationInstance && [args.firstObject isEqual:@"start"]);
+            assert([args.lastObject isEqual:script.path]);
+            assert(![args[args.count - 3] containsString:script.path]);
+        } else assert(!workspace.config);
+        if (mode == 1) assert(!workspace.terminalURLs);
+        else assert([workspace.terminalURLs isEqual:@[script]]);
+    }
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         assert(argc == 2);
@@ -11,6 +60,7 @@ int main(int argc, const char *argv[]) {
         NSArray *catalog = [NSArray arrayWithContentsOfURL:file error:nil];
         assert(catalog.count);
         [NSApplication sharedApplication];
+        testUpdateTerminal();
         PermissionRecovery *recovery = [PermissionRecovery new];
         NSDictionary *denied = @{@"pid": @1, @"state": @"需要辅助功能权限"};
         NSDictionary *stale = @{@"pid": @1, @"state": @"辅助功能已开启，键鼠事件仍被拒绝"};
