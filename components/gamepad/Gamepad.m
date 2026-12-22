@@ -162,7 +162,22 @@ static void tap(NSString *action) {
 }
 
 - (void)emit:(NSString *)action down:(BOOL)down {
+    // A manually closed viewer must not leak repeated deletes into the desktop.
+    if (down && _mapper.keyboardVisible &&
+        ([action isEqual:@"backspace"] || [action isEqual:@"space"] || [action isEqual:@"enter"]) &&
+        (_keyboardPending || ![_keyboard refresh])) return;
     if (down && ![action isEqual:@"click"]) [self interruptClicks];
+    if ([action isEqual:@"key-shift"]) {
+        keyEvent(kVK_Shift, down, down ? kCGEventFlagMaskShift : 0);
+        return;
+    }
+    if ([action isEqual:@"key-input-source"]) {
+        if (down) {
+            if (!nextInputSource()) [self showHint:@"没有可切换的输入法"];
+            else { [_keyboard hide]; _nextKeyboardCheck = 0; }
+        }
+        return;
+    }
     if ([action isEqual:@"key-close"]) {
         if (!down || ![_keyboard refresh]) return;
         action = @"keyboard-viewer";

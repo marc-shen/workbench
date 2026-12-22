@@ -144,7 +144,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
 }
 
 @interface Mapper : NSObject
-@property BOOL keyboardVisible;
+@property(nonatomic) BOOL keyboardVisible;
 @property BOOL paused;
 @property BOOL slowPointer;
 @property BOOL ready;
@@ -157,7 +157,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
 
 @implementation Mapper {
     double _next[ButtonCount], _nextPage;
-    int _page;
+    int _page, _stickDirection;
     BOOL _switching, _speedChord, _keyboardChord;
     double _switchAt;
     CGPoint _pointerRest, _scrollRest;
@@ -171,15 +171,36 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         _switching = NO;
     }
     for (int i = 0; i < ButtonCount; i++) {
-        if ([_held[i] isEqual:@"click"]) _emit(@"click", NO);
+        if ([_held[i] isEqual:@"click"] || [_held[i] isEqual:@"key-shift"]) _emit(_held[i], NO);
         _held[i] = nil;
         _next[i] = 0;
     }
     _speedChord = _keyboardChord = NO;
     _previous = 0;
     _ready = NO;
-    _page = 0;
+    _page = _stickDirection = 0;
     _pointerRest = _scrollRest = CGPointZero;
+}
+
+- (void)setKeyboardVisible:(BOOL)visible {
+    if (_keyboardVisible == visible) return;
+    // Require a neutral frame before interpreting held controls in the new mode.
+    [self reset];
+    _keyboardVisible = visible;
+}
+
+- (unsigned)keyboardButtons:(unsigned)buttons frame:(Frame)frame {
+    unsigned arrows = (1u << Up) | (1u << Down) | (1u << Left) | (1u << Right);
+    if ((buttons & (arrows | (1u << LSB))) || hypot(frame.lx, frame.ly) < 0.32) {
+        _stickDirection = 0;
+    } else if (hypot(frame.lx, frame.ly) >= 0.55) {
+        // Keep the current axis near diagonals to avoid zigzagging between keys.
+        double bias = (_stickDirection == Up || _stickDirection == Down) ? 0.12 :
+                      (_stickDirection == Left || _stickDirection == Right) ? -0.12 : 0;
+        _stickDirection = fabs(frame.ly) + bias >= fabs(frame.lx)
+            ? (frame.ly > 0 ? Up : Down) : (frame.lx < 0 ? Left : Right);
+    }
+    return _stickDirection ? buttons | (1u << _stickDirection) : buttons;
 }
 
 - (void)page:(Frame)frame time:(double)now {
@@ -212,9 +233,19 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         return;
     }
     if (_paused) return;
+    if (_keyboardVisible) {
+        buttons = [self keyboardButtons:buttons frame:frame];
+        frame.lx = frame.ly = 0;
+        // Shift must reach the keyboard before A, even on the same frame.
+        unsigned shift = 1u << LT;
+        if ((buttons ^ _previous) & shift) {
+            _held[LT] = (buttons & shift) ? @"key-shift" : nil;
+            _emit(@"key-shift", (buttons & shift) != 0);
+        }
+    }
     // Leave a short window for View + Menu. A tap still switches on release.
     unsigned view = 1u << View, horizontal = (1u << Left) | (1u << Right);
-    BOOL select = [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
+    BOOL select = !_keyboardVisible && [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
     if (select) {
         if (!(_previous & view)) _switchAt = now + 0.12;
         if (!_switching && (now >= _switchAt || (buttons & horizontal))) {
@@ -222,7 +253,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
             _emit(@"switch-hold", YES);
         }
     }
-    BOOL media = (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
+    BOOL media = !_keyboardVisible && (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
     // Latch the chord until Start is released, even if X lifts first.
     if (media && (buttons & (1u << Menu)) && !_keyboardChord) {
         _keyboardChord = YES;
@@ -237,12 +268,17 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         _pointerRest = _scrollRest = CGPointZero;
     }
     if (_speedChord) frame.lx = frame.ly = 0;
-    BOOL display = (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
+    BOOL display = !_keyboardVisible && (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
     for (int i = 0; i < ButtonCount; i++) {
         unsigned bit = 1u << i;
+        if (_keyboardVisible && i == LT) continue;
         if (pair & bit) {
             if ((_previous & bit) && !(buttons & bit)) {
-                if (i == Menu && _keyboardChord) {
+                if (_keyboardVisible) {
+                    NSString *action = i == Menu ? @"enter" : @"key-input-source";
+                    _emit(action, YES);
+                    _emit(action, NO);
+                } else if (i == Menu && _keyboardChord) {
                     _keyboardChord = NO;
                 } else if (i == View && _switching) {
                     _emit(@"switch-hold", NO);
@@ -263,9 +299,13 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         if ((i == X && media) || (i == Y && display) || (i == LSB && _speedChord)) continue;
         if (select) {
             action = i == Left ? @"switch-left" : i == Right ? @"switch-right" : @"none";
-        } else if (_keyboardVisible && !media && !display && (i == A || i == B || (i >= Up && i <= Right))) {
-            action = i == A ? @"key-press" : i == B ? @"key-close" :
-                (@[@"key-up", @"key-down", @"key-left", @"key-right"])[i-Up];
+        } else if (_keyboardVisible) {
+            static NSString *const typing[ButtonCount] = {
+                [A] = @"key-press", [B] = @"key-close", [X] = @"backspace", [Y] = @"space",
+                [Up] = @"key-up", [Down] = @"key-down", [Left] = @"key-left", [Right] = @"key-right",
+                [LSB] = @"key-caps", [RT] = @"click", [RSB] = @"click"
+            };
+            action = typing[i] ?: @"none";
         } else if (i >= Up && i <= Right) {
             if (media && display) action = (@[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"])[i-Up];
             else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
@@ -277,7 +317,8 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
             if (![action isEqual:@"none"]) _emit(action, YES);
             _next[i] = now + ([action hasPrefix:@"scroll-"] ? 0.2 : 0.4);
         } else if ([_held[i] isEqual:action] && now >= _next[i] &&
-                   ((i >= Up && i <= Right && [action hasPrefix:@"key-"]) ||
+                   ((_keyboardVisible && i == X) ||
+                    (i >= Up && i <= Right && [action hasPrefix:@"key-"]) ||
                     [action hasPrefix:@"scroll-"] || [action hasPrefix:@"volume-"] ||
                     [action hasPrefix:@"brightness-"])) {
             _emit(action, YES);

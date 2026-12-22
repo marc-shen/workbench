@@ -1,3 +1,19 @@
+// Cycle enabled input sources even when the system Control-Space shortcut is disabled.
+static BOOL nextInputSource(void) {
+    NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceCategory:
+                              (__bridge NSString *)kTISCategoryKeyboardInputSource,
+                              (__bridge NSString *)kTISPropertyInputSourceIsSelectCapable: @YES};
+    NSArray *sources = CFBridgingRelease(TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false));
+    for (NSUInteger i = 0; i < sources.count; i++) {
+        TISInputSourceRef current = (__bridge TISInputSourceRef)sources[i];
+        if (TISGetInputSourceProperty(current, kTISPropertyInputSourceIsSelected) == kCFBooleanTrue) {
+            if (sources.count < 2) return NO;
+            return TISSelectInputSource((__bridge TISInputSourceRef)sources[(i+1)%sources.count]) == noErr;
+        }
+    }
+    return NO;
+}
+
 // The macOS Keyboard Viewer exposes key frames but no AXPress action on keys.
 // Keep the selection overlay non-activating so text stays in the original app.
 static CGRect keyboardFrame(id element) {
@@ -10,19 +26,20 @@ static CGRect keyboardFrame(id element) {
     return frame;
 }
 
-static BOOL collectKeys(id group, NSMutableArray *keys, int depth) {
+static BOOL collectKeys(id group, NSMutableArray *keys, CGRect *caps, int depth) {
     if (depth > 8) return NO;
     BOOL keyboard = NO;
     for (id child in axValue(group, kAXChildrenAttribute)) {
         NSString *role = axValue(child, kAXRoleAttribute);
-        if ([role isEqual:@"AXGroup"]) keyboard |= collectKeys(child, keys, depth+1);
+        if ([role isEqual:@"AXGroup"]) keyboard |= collectKeys(child, keys, caps, depth+1);
         else if ([role isEqual:@"AXButton"] && depth > 0) {
             // Direct children of the window are close/minimize/settings.
+            NSString *title = axValue(child, kAXTitleAttribute);
             if (!keyboard) {
-                NSString *title = axValue(child, kAXTitleAttribute);
                 keyboard = [title isEqual:@"⇥"] || [title isEqual:@"⌫"] || [title isEqual:@"⏎"];
             }
             CGRect frame = keyboardFrame(child);
+            if ([title isEqual:@"⇪"]) *caps = frame;
             if (!CGRectIsEmpty(frame)) [keys addObject:[NSValue valueWithRect:frame]];
         }
     }
@@ -39,7 +56,7 @@ static BOOL collectKeys(id group, NSMutableArray *keys, int depth) {
     NSPanel *_ring;
     NSArray<NSValue *> *_keys;
     NSUInteger _index;
-    CGRect _bounds;
+    CGRect _bounds, _caps;
     pid_t _pid;
 }
 
@@ -86,7 +103,8 @@ static BOOL collectKeys(id group, NSMutableArray *keys, int depth) {
             if (CGRectIsEmpty(bounds)) continue;
             if (_keys && _pid == app.processIdentifier && CGRectEqualToRect(_bounds, bounds)) return YES;
             NSMutableArray *keys = [NSMutableArray array];
-            if (!collectKeys(panel, keys, 0) || !keys.count) continue;
+            _caps = CGRectZero;
+            if (!collectKeys(panel, keys, &_caps, 0) || !keys.count) continue;
             if (!_keys || _index >= keys.count) {
                 _index = 0;
                 double best = INFINITY;
@@ -110,12 +128,19 @@ static BOOL collectKeys(id group, NSMutableArray *keys, int depth) {
 
 - (void)navigate:(NSString *)action {
     if (![self refresh]) return;
+    if ([action isEqual:@"key-caps"]) {
+        if (!CGRectIsEmpty(_caps)) [self clickKey:_caps];
+        return;
+    }
     if (![action isEqual:@"key-press"]) {
         _index = nextKeyIndex(_keys, _index, action);
         [self highlight];
         return;
     }
-    CGRect key = _keys[_index].rectValue;
+    [self clickKey:_keys[_index].rectValue];
+}
+
+- (void)clickKey:(CGRect)key {
     CGPoint point = CGPointMake(CGRectGetMidX(key), CGRectGetMidY(key));
     // Recheck the actual hit target before posting, even if the window just moved.
     AXUIElementRef system = AXUIElementCreateSystemWide(), hit = NULL;

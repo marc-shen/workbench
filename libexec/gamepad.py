@@ -58,7 +58,7 @@ def main(root, action, *args):
                 stream.write((SOURCE / 'mapping.json').read_bytes())
         app.install(revision(), SOURCE / 'Gamepad.m',
                     dict(WBMappingPath=str(config), WBMenuPath=str(root / 'apps/menubar/current/Workbench.app')),
-                    ('GameController', 'CoreGraphics', 'ApplicationServices'),
+                    ('GameController', 'CoreGraphics', 'ApplicationServices', 'Carbon'),
                     preserve_existing=not rebuild)
         return
     if action in ('list', 'status'):

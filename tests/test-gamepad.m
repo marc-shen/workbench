@@ -99,7 +99,14 @@ int main(int argc, const char **argv) {
         assert(nextKeyIndex(layout, 1, @"key-down") == 3);
         assert(nextKeyIndex(layout, 3, @"key-up") == 1);
         assert(nextKeyIndex(layout, 2, @"key-down") == 4);
+        [m tick:keyboard time:4.3];
+        assert(([events isEqual:@[@"keyboard-viewer+"]]));
+        [events removeAllObjects];
         m.keyboardVisible = YES;
+        [m tick:keyboard time:4.5];
+        [m tick:modifier time:5.1];
+        [m tick:idle time:5.2];
+        assert(!events.count && m.ready);
         for (NSNumber *button in @[@(Up), @(Down), @(Left), @(Right), @(A), @(B)]) {
             Frame press = {.buttons = 1u << button.intValue};
             [m tick:press time:5];
@@ -111,11 +118,39 @@ int main(int argc, const char **argv) {
             @"key-right+", @"key-right+", @"key-right-", @"key-press+", @"key-press-",
             @"key-close+", @"key-close-"]]));
         [events removeAllObjects];
-        [m tick:(Frame){.buttons = (1u << X) | (1u << Up)} time:6];
-        [m tick:idle time:6.1];
-        assert(([events isEqual:@[@"volume-up+", @"volume-up-"]]));
+        [m tick:modifier time:6];
+        assert(([events isEqual:@[@"backspace+"]]));
+        [m tick:modifier time:6.2];
+        [m tick:modifier time:6.41];
+        [m tick:idle time:6.5];
+        assert(([events isEqual:@[@"backspace+", @"backspace+", @"backspace-"]]));
         [events removeAllObjects];
+        for (NSNumber *button in @[@(LSB), @(Y), @(Menu), @(View)]) {
+            [m tick:(Frame){.buttons = 1u << button.intValue} time:7];
+            [m tick:idle time:7.1];
+        }
+        assert(([events isEqual:@[@"key-caps+",@"key-caps-", @"space+",@"space-",
+            @"enter+",@"enter-", @"key-input-source+",@"key-input-source-"]]));
+        [events removeAllObjects];
+        [m tick:(Frame){.buttons = (1u << X) | (1u << Up)} time:8];
+        [m tick:idle time:8.1];
+        assert(([events isEqual:@[@"backspace+",@"key-up+",@"backspace-",@"key-up-"]]));
+        [events removeAllObjects];
+        [m tick:(Frame){.lx=0.4} time:9];
+        assert(!events.count);
+        [m tick:(Frame){.lx=0.8} time:9.1];
+        [m tick:(Frame){.lx=0.49} time:9.2];
+        [m tick:(Frame){.lx=0.7} time:9.55];
+        [m tick:(Frame){.ly=-0.7} time:9.6];
+        [m tick:idle time:9.7];
+        assert(([events isEqual:@[@"key-right+",@"key-right+",@"key-down+",@"key-right-",@"key-down-"]]));
+        [events removeAllObjects];
+        [m tick:(Frame){.triggers={1,0},.buttons=1u<<A} time:10];
+        [m tick:(Frame){.triggers={1,0}} time:10.1];
         m.keyboardVisible = NO;
+        [m tick:idle time:10.2];
+        assert(([events isEqual:@[@"key-shift+",@"key-press+",@"key-press-",@"key-shift-"]]));
+        [events removeAllObjects];
         Frame view = {.buttons = 1u << View};
         [m tick:view time:3.1];
         [m tick:view time:3.3];
