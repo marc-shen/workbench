@@ -32,7 +32,11 @@ static NSDictionary *readMapping(NSString *path) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSDictionary *map = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![map isKindOfClass:NSDictionary.class]) return nil;
-    if (map.count != ButtonCount + (map[@"LeftStick"] != nil)) return nil;
+    NSNumber *speed = map[@"PointerSpeed"];
+    if (map.count != ButtonCount + (map[@"LeftStick"] != nil) + (speed != nil)) return nil;
+    if (speed && (![speed isKindOfClass:NSNumber.class] ||
+                  CFGetTypeID((__bridge CFTypeRef)speed) == CFBooleanGetTypeID() ||
+                  !(speed.doubleValue >= 0.5 && speed.doubleValue <= 3))) return nil;
     if (map[@"LeftStick"] && ![@[@"pages", @"mouse", @"scroll"] containsObject:map[@"LeftStick"]]) return nil;
     NSArray *special = @[@"click", @"rightclick", @"scroll-up", @"scroll-down",
                          @"volume-up", @"volume-down", @"none"];
@@ -65,6 +69,13 @@ static CGPoint stick(double x, double y, double maximum, CGPoint *remainder) {
     CGPoint delta = CGPointMake(round(dx), round(dy));
     *remainder = CGPointMake(dx - delta.x, dy - delta.y);
     return delta;
+}
+
+static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
+    // Keep fine movements unchanged, reaching full boost at 65% deflection.
+    double t = fmin(1, fmax(0, (hypot(x, y) - 0.25) / 0.40));
+    double gain = speed <= 1 ? speed : 1 + (speed - 1) * t * t * (3 - 2 * t);
+    return stick(x, y, 12 * gain, rest);
 }
 
 @interface Mapper : NSObject
@@ -173,7 +184,8 @@ static CGPoint stick(double x, double y, double maximum, CGPoint *remainder) {
         frame.rx = frame.lx;
         frame.ry = frame.ly;
     }
-    CGPoint delta = stick(frame.rx, -frame.ry, 12, &_pointerRest);
+    double speed = [_mapping[@"PointerSpeed"] doubleValue];
+    CGPoint delta = pointer(frame.rx, -frame.ry, speed > 0 ? speed : 1, &_pointerRest);
     if (delta.x || delta.y) _move(delta);
 }
 @end

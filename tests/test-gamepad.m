@@ -7,7 +7,7 @@ int main(int argc, const char **argv) {
         assert(argc == 2);
         Mapper *m = [Mapper new];
         m.mapping = readMapping([NSString stringWithUTF8String:argv[1]]);
-        assert(m.mapping.count == ButtonCount + 1);
+        assert(m.mapping.count == ButtonCount + 2);
         NSMutableArray *events = [NSMutableArray array];
         __block CGPoint delta = {0};
         m.move = ^(CGPoint p) { delta = p; };
@@ -92,20 +92,24 @@ int main(int argc, const char **argv) {
         assert(!events.count && !delta.x && !delta.y);
         scroll = CGPointZero;
         [m tick:(Frame){.lx=0.8, .ly=0.6, .rx=0.6, .ry=0.8} time:11.2];
-        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 7 && delta.y == -10);
+        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 11 && delta.y == -14);
         [m tick:idle time:11.3];
         // Even at shallow angles, both components survive over time.
         for (int degrees = 0; degrees < 360; degrees++) {
             double angle = degrees * M_PI / 180;
             CGPoint rest = {0}, total = {0};
             for (int i = 0; i < 60; i++) {
-                CGPoint step = stick(cos(angle), sin(angle), 12, &rest);
+                CGPoint step = pointer(cos(angle), sin(angle), 1.5, &rest);
                 total.x += step.x;
                 total.y += step.y;
             }
-            assert(hypot(total.x - 720*cos(angle), total.y - 720*sin(angle)) < 0.72);
+            assert(hypot(total.x - 1080*cos(angle), total.y - 1080*sin(angle)) < 0.72);
         }
         CGPoint rest = {0};
+        CGPoint baseline = {0};
+        for (int i = 0; i < 60; i++)
+            assert(pointer(0.22, 0, 1.5, &rest).x == pointer(0.22, 0, 1, &baseline).x);
+        rest = CGPointZero;
         double slow = 0;
         for (int i = 0; i < 60; i++) slow += stick(0.2, 0, 12, &rest).x;
         assert(slow > 0 && slow < 15);
@@ -124,7 +128,7 @@ int main(int argc, const char **argv) {
         assert(delta.x == 0 && delta.y == 0);
         [events removeAllObjects];
         [m tick:(Frame){.rx=-1, .ry=0.5, .triggers={0,1}} time:14];
-        assert(delta.x == -11 && delta.y == -5);
+        assert(delta.x == -16 && delta.y == -8);
         [m tick:pair time:15];
         assert(([events isEqual:@[@"click+", @"click-"]]));
         NSString *legacy = [[[NSString stringWithUTF8String:argv[1]] stringByDeletingLastPathComponent]
@@ -134,6 +138,6 @@ int main(int argc, const char **argv) {
         m.paused = NO;
         [m tick:idle time:16];
         [m tick:(Frame){.lx=1} time:17];
-        assert(delta.x > 11);
+        assert(delta.x == 12);
     }
 }
