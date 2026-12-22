@@ -138,7 +138,7 @@ bindkey '^I' capture-complete
         self.assertIn('extra',names)
         self.assertNotIn('gcc',names)
         groups=list(dict.fromkeys(self.completion_groups))
-        for group in ('management','cli','terminal','development','editors','network','latex','fonts'):
+        for group in ('management','cli','terminal','development','editors','network','latex','fonts','input'):
             self.assertIn('workbench-'+group,groups)
         self.assertLess(groups.index('workbench-management'),groups.index('workbench-fonts'))
 

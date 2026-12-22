@@ -4,6 +4,11 @@ platforms = ["macos"]
 extends = ["workstation"]
 
 [[install]]
+component = "gamepad"
+action = "install"
+args = []
+
+[[install]]
 component = "mihomo"
 action = "install"
 args = []
@@ -30,6 +35,11 @@ args = []
 
 [[install]]
 component = "tailscale"
+action = "check"
+args = []
+
+[[check]]
+component = "gamepad"
 action = "check"
 args = []
 

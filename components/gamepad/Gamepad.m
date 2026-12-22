@@ -1,0 +1,266 @@
+#import <Cocoa/Cocoa.h>
+#import <GameController/GameController.h>
+#import <IOKit/hidsystem/ev_keymap.h>
+#import <IOKit/hidsystem/IOLLEvent.h>
+#import "Mapping.m"
+
+static GCController *xbox(void) {
+    for (GCController *controller in GCController.controllers)
+        if ([controller.extendedGamepad isKindOfClass:GCXboxGamepad.class]) return controller;
+    return nil;
+}
+
+static Frame sample(GCXboxGamepad *g) {
+    // These properties are nullable, including Share on older Xbox controllers.
+    GCControllerButtonInput *inputs[] = {
+        g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder,
+        g.dpad.up, g.dpad.down, g.dpad.left, g.dpad.right, g.leftThumbstickButton,
+        g.rightThumbstickButton, g.buttonOptions, g.buttonMenu, g.buttonShare
+    };
+    Frame frame = {
+        .lx = g.leftThumbstick.xAxis.value, .ly = g.leftThumbstick.yAxis.value,
+        .rx = g.rightThumbstick.xAxis.value, .ry = g.rightThumbstick.yAxis.value,
+        .triggers = {g.leftTrigger.value, g.rightTrigger.value}
+    };
+    for (int i = 0; i < LT; i++)
+        if (inputs[i].pressed) frame.buttons |= 1u << i;
+    return frame;
+}
+
+static void post(CGEventRef event) {
+    if (!event) return;
+    CGEventPost(kCGSessionEventTap, event);
+    CFRelease(event);
+}
+
+static CGPoint cursor(void) {
+    CGEventRef event = CGEventCreate(NULL);
+    CGPoint point = CGEventGetLocation(event);
+    CFRelease(event);
+    return point;
+}
+
+static void tap(NSString *action) {
+    if ([action hasPrefix:@"scroll-"]) {
+        post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1,
+                                          [action isEqual:@"scroll-up"] ? 1 : -1));
+    } else if ([action isEqual:@"rightclick"]) {
+        CGPoint point = cursor();
+        post(CGEventCreateMouseEvent(NULL, kCGEventRightMouseDown, point, kCGMouseButtonRight));
+        post(CGEventCreateMouseEvent(NULL, kCGEventRightMouseUp, point, kCGMouseButtonRight));
+    } else if ([action hasPrefix:@"volume-"]) {
+        int key = [action isEqual:@"volume-up"] ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN;
+        for (int state = NX_KEYDOWN; state <= NX_KEYUP; state++) {
+            NSEvent *event = [NSEvent otherEventWithType:NSEventTypeSystemDefined location:NSZeroPoint
+                modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:NX_SUBTYPE_AUX_CONTROL_BUTTONS
+                data1:(key << 16) | (state << 8) data2:-1];
+            if (event.CGEvent) CGEventPost(kCGSessionEventTap, event.CGEvent);
+        }
+    } else if (keys()[action]) {
+        CGEventFlags flags = [action hasPrefix:@"cmd+"] ? kCGEventFlagMaskCommand : 0;
+        if ([action containsString:@"shift+"]) flags |= kCGEventFlagMaskShift;
+        for (int down = 1; down >= 0; down--) {
+            CGEventRef event = CGEventCreateKeyboardEvent(NULL, [keys()[action] unsignedShortValue], down);
+            if (event) CGEventSetFlags(event, flags);
+            post(event);
+        }
+    }
+}
+
+@interface GamepadApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@end
+
+@implementation GamepadApp {
+    NSStatusItem *_item;
+    NSMenuItem *_device, *_pause, *_permission, *_config;
+    GCController *_controller;
+    Mapper *_mapper;
+    NSTimer *_timer;
+    NSInteger _clicks;
+    BOOL _authorized;
+    BOOL _menuOpen;
+    NSString *_path;
+}
+
+- (void)emit:(NSString *)action down:(BOOL)down {
+    if ([action isEqual:@"click"]) {
+        // A and LSB can be held together. Release only after the last one lifts.
+        if (down) {
+            if (++_clicks > 1) return;
+        } else if (!_clicks || --_clicks > 0) {
+            return;
+        }
+        post(CGEventCreateMouseEvent(NULL, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp,
+                                     cursor(), kCGMouseButtonLeft));
+    } else if (down) {
+        tap(action);
+    }
+}
+
+- (void)move:(CGPoint)delta {
+    CGPoint p = cursor();
+    p.x += delta.x;
+    p.y += delta.y;
+    post(CGEventCreateMouseEvent(NULL, _clicks ? kCGEventLeftMouseDragged : kCGEventMouseMoved,
+                                 p, kCGMouseButtonLeft));
+}
+
+- (void)refresh {
+    NSString *status = !_mapper.mapping ? @"映射文件无效" : !_authorized ? @"需要辅助功能权限" :
+                       _mapper.paused ? @"已暂停" : !_controller ? @"等待 Xbox 手柄" : @"遥控中";
+    // The CLI's own privacy context can differ from the GUI's. Report the GUI's
+    // decision only for the process actually running at this bundle path.
+    [NSUserDefaults.standardUserDefaults setObject:@{@"pid": @(getpid()), @"state": status}
+                                           forKey:@"RuntimeStatus"];
+    NSString *symbol = _mapper.paused ? @"pause.circle" : @"gamecontroller";
+    _item.button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:status];
+    _item.button.title = !_mapper.mapping || !_authorized ? @"!" : @"";
+    _item.button.toolTip = [@"Workbench Gamepad · " stringByAppendingString:status];
+    _device.title = _controller ? [NSString stringWithFormat:@"%@ · %@", _controller.vendorName, status]
+                                : [@"未连接 · " stringByAppendingString:status];
+    _pause.title = _mapper.paused ? @"恢复遥控  (View + Menu)" : @"暂停遥控  (View + Menu)";
+    _permission.hidden = _authorized;
+    _config.title = _mapper.mapping ? @"编辑按键映射…" : @"映射无效，点击修正…";
+}
+
+- (void)reload {
+    [_mapper reset];
+    _mapper.mapping = readMapping(_path);
+    [self refresh];
+}
+
+- (void)updateDevice {
+    GCController *device = [_controller.extendedGamepad isKindOfClass:GCXboxGamepad.class] &&
+                           [GCController.controllers containsObject:_controller] ? _controller : xbox();
+    BOOL authorized = CGPreflightPostEventAccess();
+    if (_controller == device && _authorized == authorized) return;
+    [_mapper reset];
+    _controller = device;
+    _authorized = authorized;
+    [_timer invalidate];
+    _timer = nil;
+    if (_controller && _authorized) {
+        _timer = [NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self selector:@selector(tick:)
+                                               userInfo:nil repeats:YES];
+    }
+    [self refresh];
+}
+
+- (void)tick:(NSTimer *)timer {
+    if (_menuOpen || !_mapper.mapping || !_authorized) return;
+    BOOL wasPaused = _mapper.paused;
+    [_mapper tick:sample((GCXboxGamepad *)_controller.extendedGamepad)
+             time:NSProcessInfo.processInfo.systemUptime];
+    if (_mapper.paused != wasPaused) [self savePause];
+}
+
+- (void)savePause {
+    [NSUserDefaults.standardUserDefaults setBool:_mapper.paused forKey:@"Paused"];
+    [self refresh];
+}
+
+- (void)toggle {
+    [_mapper reset];
+    _mapper.paused = !_mapper.paused;
+    [self savePause];
+}
+
+- (void)authorize {
+    CGRequestPostEventAccess();
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:
+        @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+}
+
+- (void)edit {
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    NSURL *editor = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.TextEdit"];
+    if (editor) {
+        [workspace openURLs:@[[NSURL fileURLWithPath:_path]] withApplicationAtURL:editor
+              configuration:NSWorkspaceOpenConfiguration.configuration completionHandler:nil];
+    }
+}
+
+- (void)menuWillOpen:(NSMenu *)menu {
+    _menuOpen = YES;
+    [_mapper reset];
+}
+
+- (void)menuDidClose:(NSMenu *)menu {
+    _menuOpen = NO;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    _path = [NSBundle.mainBundle objectForInfoDictionaryKey:@"WBMappingPath"];
+    _mapper = [Mapper new];
+    _mapper.paused = [NSUserDefaults.standardUserDefaults boolForKey:@"Paused"];
+    __weak GamepadApp *weakSelf = self;
+    _mapper.emit = ^(NSString *action, BOOL down) { [weakSelf emit:action down:down]; };
+    _mapper.move = ^(CGPoint delta) { [weakSelf move:delta]; };
+
+    _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
+    NSMenu *menu = [NSMenu new];
+    menu.delegate = self;
+    _device = [menu addItemWithTitle:@"手柄" action:NULL keyEquivalent:@""];
+    _permission = [menu addItemWithTitle:@"授权辅助功能…" action:@selector(authorize) keyEquivalent:@""];
+    _pause = [menu addItemWithTitle:@"暂停" action:@selector(toggle) keyEquivalent:@""];
+    [menu addItem:NSMenuItem.separatorItem];
+    _config = [menu addItemWithTitle:@"编辑按键映射…" action:@selector(edit) keyEquivalent:@""];
+    [menu addItemWithTitle:@"重新载入映射" action:@selector(reload) keyEquivalent:@""];
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:@"退出 Workbench Gamepad" action:@selector(terminate:) keyEquivalent:@"q"];
+    for (NSMenuItem *item in menu.itemArray) if (item.action && item.action != @selector(terminate:)) item.target = self;
+    _item.menu = menu;
+    GCController.shouldMonitorBackgroundEvents = YES;
+    [self reload];
+    for (NSString *name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(__unused NSNotification *notification) { [weakSelf updateDevice]; }];
+    }
+    [self updateDevice];
+    [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(__unused NSTimer *timer) { [weakSelf updateDevice]; }];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)note {
+    [_mapper reset];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"RuntimeStatus"];
+}
+@end
+
+int main(int argc, const char **argv) {
+    @autoreleasepool {
+        NSBundle *bundle = NSBundle.mainBundle;
+        if (argc == 2 && !strcmp(argv[1], "--check")) {
+            NSString *path = [bundle objectForInfoDictionaryKey:@"WBMappingPath"];
+            if (readMapping(path)) return 0;
+            fprintf(stderr, "无效的按键映射，请检查 %s\n", path.fileSystemRepresentation);
+            return 1;
+        }
+        if (argc == 2 && (!strcmp(argv[1], "--status") || !strcmp(argv[1], "--stop"))) {
+            BOOL stop = !strcmp(argv[1], "--stop");
+            pid_t running = 0;
+            for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle.bundleIdentifier]) {
+                if (app.processIdentifier == getpid() || ![app.bundleURL.path isEqual:bundle.bundlePath]) continue;
+                running = app.processIdentifier;
+                if (stop && ![app terminate]) return 1;
+            }
+            if (stop) return 0;
+            NSDictionary *info = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"RuntimeStatus"];
+            if (running && [info[@"pid"] intValue] == running)
+                printf("菜单栏应用：运行中 · %s\n", [info[@"state"] UTF8String]);
+            else
+                puts(running ? "菜单栏应用：运行中" : "菜单栏应用：未运行");
+            (void)GCController.controllers;
+            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+            GCController *device = xbox();
+            if (!device) puts("未检测到 Xbox 手柄");
+            else printf("%s · Share %s\n", device.vendorName.UTF8String,
+                        ((GCXboxGamepad *)device.extendedGamepad).buttonShare ? "可用" : "不可用");
+            return 0;
+        }
+        [NSApplication sharedApplication];
+        __attribute__((objc_precise_lifetime)) GamepadApp *delegate = [GamepadApp new];
+        NSApp.delegate = delegate;
+        [NSApp run];
+    }
+    return 0;
+}

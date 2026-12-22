@@ -1,0 +1,65 @@
+# Xbox 手柄遥控 Mac
+
+Workbench Gamepad 是 macOS 12 及以上的菜单栏应用。按键布局参考
+[xbox-mac-ctrl](https://github.com/joeseesun/xbox-mac-ctrl)，
+使用系统的 GameController 和 CoreGraphics 框架独立实现。
+Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo、额外 Python 包或联网下载。
+
+## 第一次使用
+
+1. 在 macOS 蓝牙设置中连接手柄，或用支持数据传输的 USB 线连接。
+2. 运行 `workbench gamepad install` 和 `workbench gamepad start`。整机安装已包含第一步。
+3. 点击菜单栏手柄图标，选「授权辅助功能…」。在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。如果列表中没有它，点击「+」，按 ⌘⇧G 输入 `~/Software/apps/gamepad/current/`，选中 `Workbench Gamepad.app`。自定义安装目录可通过 `workbench gamepad list` 查看。
+4. 运行 `workbench gamepad status`。显示「遥控中」后先松开所有按钮、摇杆和扳机，再推动摇杆。未授权时不会发送键鼠事件。若授权后状态仍未变化，退出并重新打开应用。
+
+一次控制一只 macOS 识别为 Xbox 的手柄。断开后会等待重连或接管下一只可用的 Xbox 手柄。
+当前应用即使在后台也会接收输入，快捷键作用于前台窗口。玩游戏前请按 **View + Menu** 暂停，
+也可点菜单栏「暂停遥控」。再次按组合键或点菜单可恢复。应用记住暂停状态。
+
+## 默认操作
+
+| 按键 | 操作 |
+| --- | --- |
+| 左、右摇杆 | 移动鼠标，偏转越大越快 |
+| A 或按下左摇杆 | 鼠标左键，按住并移动可拖拽 |
+| B / X / Y | ⌘[ 后退 / 空格 / 鼠标右键 |
+| LB / RB | 方向键 ← / → |
+| LT / RT | 向上 / 向下滚轮，压得越深越快 |
+| 十字键上下 | 调高 / 调低系统音量 |
+| 十字键左右 | ⌘⇧[ / ⌘⇧]，在支持的应用里切换标签页 |
+| 按下右摇杆 | ⌘W，关闭当前标签页或窗口 |
+| View / Menu 单独松开 | Esc / ⌘空格 |
+| View + Menu | 暂停或恢复，组合键不会额外发送 Esc 和 ⌘空格 |
+| Share 和 Xbox 徽标 | 默认交给系统，缺少 Share 不影响其他按键 |
+
+## 自定义
+
+菜单栏选「编辑按键映射…」，修改 `~/Software/config/gamepad/mapping.json`，保存后点「重新载入映射」。
+保留[默认文件](../components/gamepad/mapping.json)的所有键名，只修改值。例如将 `"RSB": "cmd+w"`
+改为 `"RSB": "none"` 即可避免误关窗口。摇杆移动、暂停组合键固定。支持以下动作。
+
+- 鼠标和音量可用 `click`、`rightclick`、`scroll-up`、`scroll-down`、`volume-up`、`volume-down`。
+- 普通键可用 `left`、`right`、`up`、`down`、`pageup`、`pagedown`、`space`、`escape`、`enter`、`tab`、`backspace`、`delete`。
+- 快捷键可用 `cmd+[`、`cmd+]`、`cmd+shift+[`、`cmd+shift+]`、`cmd+space`、`cmd+w`、`cmd+t`、`cmd+f`、`cmd+r`、`cmd+shift+3`。
+- `none` 关闭这一项映射。系统保留的手柄操作仍可能触发。
+
+如果映射无效，重新载入会停止输出。修正后可先运行 `workbench gamepad check`，再重新载入。
+安装和升级均保留已有的映射文件。
+
+## 管理
+
+```sh
+workbench gamepad list     # 查看路径及登录启动设置
+workbench gamepad status   # 查看运行状态、手柄和 Share 键
+workbench gamepad check    # 校验应用签名与映射，无需手柄或授权
+workbench gamepad stop     # 退出应用，不影响登录启动设置
+workbench gamepad start    # 打开应用，重复执行不会创建第二个实例
+workbench gamepad enable   # 从下次登录自动打开
+workbench gamepad disable  # 取消登录启动，保留当前运行状态
+workbench gamepad update   # 比较已安装版本与当前 Workbench 源码
+workbench gamepad upgrade  # 从本地源码重建有变化的版本
+```
+
+登录启动仅使用当前用户的 `~/Library/LaunchAgents/org.workbench.gamepad.plist`，
+退出后不会自动拉起。升级后如应用仍在运行，请退出再打开。由于采用本机临时签名，
+更新后 macOS 可能要求重新授权。停用时执行 `disable` 和 `stop`，并在系统设置中撤销该应用的辅助功能权限。

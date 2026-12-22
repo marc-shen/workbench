@@ -127,11 +127,29 @@ workbench texlive install
 | network | Mihomo（含 MetaCubeXD）、Tailscale、CrossDesk |
 | latex | TeX Live |
 | fonts | 工作站字体（macOS） |
+| input | Xbox 手柄遥控（macOS） |
 
 每个软件只有一个主分类，可拥有多个标签。分类用于显示与筛选，依赖直接指向组件。
 `ai-agent` 同时提供分组操作入口，可以通过 `wb ai-agent install` 安装其中的三个工具。
 Homebrew、dnf、apt、uv、Pixi、nvm 是安装方式，不作为软件用途分类。
 Environment Modules 的 `module load/list/unload` 保持原有含义。
+
+## 用 Xbox 手柄遥控 Mac
+
+macOS 完整安装包含 **Workbench Gamepad**。旧工作站可单独运行以下命令。
+
+```sh
+workbench gamepad install
+workbench gamepad start
+workbench gamepad status
+```
+
+用蓝牙或 USB 连接 Xbox 手柄。点击菜单栏的手柄图标，选择「授权辅助功能…」，
+在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。
+只需授权这个应用。摇杆移动光标，A 点击或拖拽，LT / RT 滚动，X 发送空格。
+**同时按 View 和 Menu 可暂停或恢复**，玩游戏前建议先暂停。按下右摇杆会向当前应用发送 ⌘W。
+
+默认关闭登录启动。其他按键、配置文件、登录启动和退出方式见 [手柄使用说明](docs/macos-gamepad.md)。
 
 ## AI 编程 CLI
 

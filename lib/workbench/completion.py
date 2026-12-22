@@ -10,7 +10,7 @@ def text(value):
 def component_groups(components, platform):
     # Equal-width, short labels also fit fzf-tab's character-counted header.
     labels = dict(management='管理', cli='工具', terminal='终端', development='开发',
-                  editors='编辑', network='网络', latex='排版', fonts='字体')
+                  editors='编辑', network='网络', latex='排版', fonts='字体', input='输入')
     labels['ai-agent'] = '智能'
     groups = [('management', '框架管理'), *CATEGORIES.items()]
     for group, label in groups:

@@ -289,6 +289,13 @@ except Exception:
         if name == 'mirrors':
             self.command([sys.executable, self.repo/'bin/workbench', '--prefix', self.root, 'mirrors', 'check', *item['args']])
             return dict(status='current', current='镜像配置', latest='-', reason='镜像配置与连通性正常')
+        if name == 'gamepad':
+            from gamepad import BUNDLE, revision
+            latest = revision()
+            app = self.root / 'apps/gamepad/current' / BUNDLE
+            current = self.receipt(name).get('version') if (app / 'Contents/MacOS/Gamepad').is_file() else None
+            status = 'missing' if not current else 'current' if current == latest else 'update'
+            return dict(status=status, current=current or '-', latest=latest, reason='对比 Workbench 本地源码')
         if name == 'gcc':
             from software import host_platform
             return self.pixi(name, dict(install, package='gcc_' + host_platform()))

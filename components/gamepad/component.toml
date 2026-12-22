@@ -1,0 +1,44 @@
+schema = 1
+name = "gamepad"
+description = "Xbox 手柄遥控 Mac（菜单栏）"
+category = "input"
+tags = ["xbox", "controller"]
+platforms = ["macos"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/gamepad.py"]
+arguments = ""
+
+[actions.install]
+description = "本机编译并安装菜单栏应用，保留映射，不启动或授权"
+
+[actions.check]
+description = "校验应用签名和按键映射，不要求已连接手柄"
+
+[actions.list]
+description = "查看安装位置和登录启动设置"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+
+[actions.status]
+description = "查看应用状态并只读检测 Xbox 手柄"
+
+[actions.start]
+description = "打开菜单栏应用"
+
+[actions.stop]
+description = "退出此安装目录中的手柄应用"
+
+[actions.enable]
+description = "从下次登录起自动打开，不立即启动"
+
+[actions.disable]
+description = "取消登录启动，不退出当前应用"
+
+[actions.update]
+description = "对比已安装版本与仓库源码"
+
+[actions.upgrade]
+description = "按当前仓库源码更新，保留映射"
+
+[install]
+kind = "gamepad"
+provider = "native"
