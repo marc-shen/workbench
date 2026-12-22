@@ -4,8 +4,12 @@
 #undef main
 #include <assert.h>
 
-int main(void) {
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        assert(argc == 2);
+        NSURL *file = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
+        NSArray *catalog = [NSArray arrayWithContentsOfURL:file error:nil];
+        assert(catalog.count);
         [NSApplication sharedApplication];
         PermissionRecovery *recovery = [PermissionRecovery new];
         NSDictionary *denied = @{@"pid": @1, @"state": @"需要辅助功能权限"};
@@ -26,20 +30,39 @@ int main(void) {
         assert(![recovery shouldRestart:stale]);
         assert(![recovery shouldRestart:ready]);
         Workbench *controller = [Workbench new];
-        NSMenu *menu = [controller buildMenu];
+        NSMenu *menu = [controller buildMenuWithUpdates:catalog];
         NSDictionary *sample = @{@"tailscale": @"已连接", @"mihomo": @"规则 · TUN 开",
                                  @"crossdesk": @"运行中", @"gamepad": @"未运行", @"emacs": @"运行中", @"ollama": @"未配置"};
         [controller setValue:sample forKey:@"states"];
         [controller render];
         [controller render];
         NSDictionary *rows = [controller valueForKey:@"rows"];
-        assert(menu.numberOfItems == 12 && rows.count == 6);
+        assert(menu.numberOfItems == 13 && rows.count == 6);
+        NSMenu *updates = [menu itemWithTitle:@"更新与升级"].submenu;
+        assert(updates && [[updates itemAtIndex:0].toolTip isEqual:@"wb system update"]);
+        assert([[updates itemAtIndex:1].toolTip isEqual:@"wb system upgrade --plan"]);
+        assert([[updates itemAtIndex:2].toolTip isEqual:@"wb system upgrade"]);
+        for (NSDictionary *component in catalog) {
+            NSMenu *group = [component[@"group"] length] ? [updates itemWithTitle:component[@"group"]].submenu : updates;
+            NSMenu *section = [component[@"name"] isEqual:@"system"] ? group : [group itemWithTitle:component[@"title"]].submenu;
+            for (NSDictionary *entry in component[@"entries"]) {
+                NSMenuItem *item = [section itemWithTitle:entry[@"title"]];
+                assert(item.action == @selector(runUpdate:) && item.target == controller);
+                assert([item.representedObject[@"args"] isEqual:entry[@"args"]]);
+                NSMenuItem *row = rows[component[@"name"]];
+                if (row) {
+                    NSMenuItem *shortcut = [row.submenu itemWithTitle:entry[@"title"]];
+                    assert(shortcut.enabled && shortcut.action == item.action);
+                    assert([shortcut.representedObject isEqual:item.representedObject]);
+                }
+            }
+        }
         for (NSString *key in rows) {
             NSMenuItem *row = rows[key];
             assert(([row.title isEqual:[NSString stringWithFormat:@"%@   %@", row.representedObject, sample[key]]]));
             NSMutableArray *actions = [NSMutableArray new];
             for (NSMenuItem *item in row.submenu.itemArray) {
-                if (item.isSeparatorItem) continue;
+                if (item.isSeparatorItem || item.action == @selector(runUpdate:)) continue;
                 if (item.hasSubmenu) {
                     assert([key isEqual:@"gamepad"] && item.action != @selector(control:) && item.target != controller);
                     [actions addObject:@"controls"];

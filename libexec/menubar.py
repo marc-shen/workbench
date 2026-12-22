@@ -21,6 +21,7 @@ def revision():
     for path in (Path(__file__), HERE / 'macos_menu_app.py', HERE / 'macos_management.py',
                  HERE / 'macos_agents.py', SOURCE, SOURCE.with_name('Management.m')):
         digest.update(path.read_bytes())
+    digest.update(plistlib.dumps(update_catalog()))
     digest.update(str(REPO).encode())
     return digest.hexdigest()[:12]
 
@@ -39,6 +40,62 @@ def command(root, name, action):
     return [*wb(root), 'services', action, name]
 
 
+def update_catalog():
+    """Only package fixed WB arguments from built-ins, never local extensions or reports."""
+    from config_data import specifications
+    from workbench.data import CATEGORIES
+    from workbench.registry import NAME, supported
+
+    items = []
+
+    def component(name, title, group='', targets=(('', ''),), warning=''):
+        entries = []
+
+        def entry(label, args, kind):
+            entries.append(dict(title=label, args=args, kind=kind,
+                                warning=warning if kind == 'upgrade' else '',
+                                script='wb-' + '-'.join(arg.lstrip('-') for arg in args)))
+
+        for target, part in targets:
+            suffix = [target] if target else []
+            check = ['self-update'] if name == 'self' else [name, 'update', *suffix]
+            upgrade = ['self-upgrade'] if name == 'self' else [name, 'upgrade', *suffix]
+            entry(f'检查{part}更新', check, 'update')
+            if name == 'system':
+                entry('预览整机升级', ['system', 'upgrade', '--plan'], 'preview')
+            label = '校验并保留授权版本' if name == 'gamepad' else f'升级{part.rstrip()}'
+            entry(label + '…', upgrade, 'upgrade')
+        items.append(dict(name=name, title=title, group=group, entries=entries))
+
+    component('system', '整机', targets=[('', '整机')],
+              warning='请先检查并预览整机更新。仅升级或补装有效报告中的项目，跳过 Tailscale、Emacs、手柄和 AI 助手。')
+    component('self', 'Workbench 自身', warning='将快进拉取当前分支的上游提交，需要已配置上游且工作区干净。')
+    component('menubar', 'WB 菜单栏', warning='升级成功后会重新打开 WB 菜单栏，后台服务继续运行。')
+    component('tailscale', 'Tailscale', warning='升级可能暂时中断 VPN 和远程连接。')
+    component('mihomo', 'Mihomo', targets=[('subscription', '订阅'), ('core', '内核'), ('ui', '网页界面')],
+              warning='更新订阅或内核时代理连接可能短暂中断。')
+    component('gamepad', 'Xbox 手柄', warning='保留已授权的手柄程序。未安装时才会安装，不强制重建。')
+    component('emacs', 'Emacs', targets=[('runtime', '主程序'), ('packages', '扩展包')])
+    component('crossdesk', 'CrossDesk')
+    component('ollama', 'Ollama')
+    component('ai-agent', '全部 AI 助手', CATEGORIES['ai-agent'], targets=[('', '全部助手')])
+    component('platform', '平台依赖', '工作站配置')
+    component('profile', '配置与同步', '工作站配置', warning='将快进拉取并部署配置。')
+    component('providers', '安装后端', '工作站配置', [('uv', ' uv '), ('pixi', ' Pixi ')])
+    included = {item['name'] for item in items}
+    titles = {'claude-code': 'Claude Code', 'opencode': 'OpenCode', 'codex': 'Codex',
+              'font': '工作站字体', 'texlive': 'MacTeX', 'wezterm': 'WezTerm', 'helix': 'Helix'}
+    for name, spec in sorted(specifications(REPO).items()):
+        if not NAME.fullmatch(name) or name != spec.get('name'):
+            raise ValueError('组件名称无效：' + name)
+        if name in included or not all(action in spec['actions'] and supported(spec, action, 'macos')
+                and spec['actions'][action].get('arguments', spec.get('arguments')) == ''
+                for action in ('update', 'upgrade')):
+            continue
+        component(name, titles.get(name, name), CATEGORIES[spec['category']])
+    return items
+
+
 def resources(root, directory):
     # Terminal runs the normal unprivileged CLI. Only its existing sudo calls elevate.
     directory.mkdir()
@@ -46,6 +103,19 @@ def resources(root, directory):
         for action in CONTROLS:
             path = directory / (name + '-' + action + '.command')
             path.write_text('#!/bin/sh\nexec ' + shlex.join(command(root, name, action)) + '\n')
+            path.chmod(0o755)
+    catalog = update_catalog()
+    (directory / 'Updates.plist').write_bytes(plistlib.dumps(catalog))
+    for item in catalog:
+        for entry in item['entries']:
+            path = directory / (entry['script'] + '.command')
+            argv = entry['args']
+            line = shlex.join([*wb(root), *argv])
+            if argv == ['menubar', 'upgrade']:
+                line += ' && exec ' + shlex.join([*wb(root), 'menubar', 'restart'])
+            else:
+                line = 'exec ' + line
+            path.write_text('#!/bin/sh\n' + line + '\n')
             path.chmod(0o755)
 
 

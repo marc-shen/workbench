@@ -149,6 +149,10 @@ static NSDictionary *gamepadReport(NSString *root) {
         BOOL stopped = [@[@"未运行", @"已停止", @"已断开"] containsObject:state];
         BOOL missing = [@[@"未配置", @"未安装"] containsObject:state];
         for (NSMenuItem *entry in row.submenu.itemArray) {
+            if (entry.action == @selector(runUpdate:)) {
+                entry.enabled = !_busy;
+                continue;
+            }
             if (entry.hasSubmenu) {
                 entry.enabled = !_busy && !missing;
                 [self renderGamepadMenu:state running:entry.enabled && !stopped && _states != nil];
@@ -305,7 +309,80 @@ static NSDictionary *gamepadReport(NSString *root) {
     }
 }
 
-- (NSMenu *)buildMenu {
+// Only explicitly chosen actions open Terminal. The signed bundle contains
+// each fixed command, including its prefix, alongside the menu description.
+- (void)runUpdate:(NSMenuItem *)sender {
+    NSDictionary *entry = sender.representedObject;
+    NSString *command = [@"wb " stringByAppendingString:[entry[@"args"] componentsJoinedByString:@" "]];
+    if ([entry[@"kind"] isEqual:@"upgrade"]) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = [NSString stringWithFormat:@"确认执行 %@？", command];
+        NSString *warning = entry[@"warning"];
+        NSString *detail = @"请在终端查看进度和结果。部分操作需要管理员验证。";
+        alert.informativeText = warning.length ? [NSString stringWithFormat:@"%@\n%@", warning, detail] : detail;
+        [alert addButtonWithTitle:@"取消"];
+        [alert addButtonWithTitle:@"继续"];
+        [NSApp activateIgnoringOtherApps:YES];
+        if ([alert runModal] != NSAlertSecondButtonReturn) return;
+    }
+    NSURL *script = [NSBundle.mainBundle URLForResource:entry[@"script"] withExtension:@"command"];
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    NSURL *terminal = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.Terminal"];
+    void (^failed)(void) = ^{
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"无法打开更新命令";
+        alert.informativeText = [NSString stringWithFormat:@"请在终端执行 %@，或重新安装 WB 菜单栏。", command];
+        [NSApp activateIgnoringOtherApps:YES];
+        [alert runModal];
+    };
+    if (!script || !terminal) { failed(); return; }
+    [workspace openURLs:@[script] withApplicationAtURL:terminal
+          configuration:NSWorkspaceOpenConfiguration.configuration
+        completionHandler:^(__unused NSRunningApplication *app, NSError *error) {
+            if (error) dispatch_async(dispatch_get_main_queue(), failed);
+        }];
+}
+
+- (void)addUpdates:(NSDictionary *)item toMenu:(NSMenu *)menu {
+    NSDictionary *symbols = @{@"update": @"arrow.triangle.2.circlepath", @"preview": @"list.bullet",
+                              @"upgrade": @"arrow.down.circle"};
+    for (NSDictionary *entry in item[@"entries"]) {
+        if ([entry[@"kind"] isEqual:@"update"] && menu.numberOfItems)
+            [menu addItem:NSMenuItem.separatorItem];
+        NSMenuItem *action = add(menu, entry[@"title"], symbols[entry[@"kind"]], self, @selector(runUpdate:));
+        action.representedObject = entry;
+        action.toolTip = [@"wb " stringByAppendingString:[entry[@"args"] componentsJoinedByString:@" "]];
+    }
+}
+
+- (void)buildUpdates:(NSArray *)catalog {
+    NSMenu *updates = [[NSMenu alloc] initWithTitle:@"更新与升级"];
+    add(_menu, updates.title, @"arrow.down.circle", nil, NULL).submenu = updates;
+    NSMutableDictionary<NSString *, NSMenu *> *groups = [NSMutableDictionary dictionary];
+    for (NSDictionary *item in catalog) {
+        NSString *key = item[@"name"], *group = item[@"group"];
+        if ([key isEqual:@"system"]) {
+            [self addUpdates:item toMenu:updates];
+            [updates addItem:NSMenuItem.separatorItem];
+            continue;
+        }
+        NSMenu *parent = updates;
+        if (group.length) {
+            if (!groups[group]) {
+                if (!groups.count) [updates addItem:NSMenuItem.separatorItem];
+                groups[group] = [[NSMenu alloc] initWithTitle:group];
+                add(updates, group, nil, nil, NULL).submenu = groups[group];
+            }
+            parent = groups[group];
+        }
+        NSMenu *submenu = [[NSMenu alloc] initWithTitle:item[@"title"]];
+        add(parent, submenu.title, nil, nil, NULL).submenu = submenu;
+        [self addUpdates:item toMenu:submenu];
+        if (_rows[key]) [self addUpdates:item toMenu:_rows[key].submenu];
+    }
+}
+
+- (NSMenu *)buildMenuWithUpdates:(NSArray *)catalog {
     _rows = [NSMutableDictionary dictionary];
     _menu = [NSMenu new];
     _menu.delegate = self;
@@ -318,11 +395,17 @@ static NSDictionary *gamepadReport(NSString *root) {
     [self addService:@"crossdesk" name:@"CrossDesk" symbol:@"display.2" open:@"打开 CrossDesk"];
     [self addService:@"ollama" name:@"Ollama" symbol:@"cpu" open:@"打开本地 API"];
     [_menu addItem:NSMenuItem.separatorItem];
+    [self buildUpdates:catalog];
     add(_menu, @"权限与后台管理…", @"slider.horizontal.3", self, @selector(showManagement)).keyEquivalent = @",";
     add(_menu, @"刷新状态", @"arrow.clockwise", self, @selector(refresh)).keyEquivalent = @"r";
     add(_menu, @"退出 WB 菜单栏", @"power", NSApp, @selector(terminate:)).keyEquivalent = @"q";
     [self render];
     return _menu;
+}
+
+- (NSMenu *)buildMenu {
+    NSURL *catalog = [NSBundle.mainBundle URLForResource:@"Updates" withExtension:@"plist"];
+    return [self buildMenuWithUpdates:[NSArray arrayWithContentsOfURL:catalog error:nil]];
 }
 
 - (void)showManagement {
@@ -362,8 +445,18 @@ static NSDictionary *gamepadReport(NSString *root) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc == 2 && !strcmp(argv[1], "--check")) {
-            return [NSFileManager.defaultManager isExecutableFileAtPath:setting(@"WBPython")] &&
-                   [NSFileManager.defaultManager isReadableFileAtPath:setting(@"WBHelper")] ? 0 : 1;
+            NSFileManager *files = NSFileManager.defaultManager;
+            NSURL *catalog = [NSBundle.mainBundle URLForResource:@"Updates" withExtension:@"plist"];
+            if (!catalog || ![files isExecutableFileAtPath:setting(@"WBPython")] ||
+                ![files isReadableFileAtPath:setting(@"WBHelper")]) return 1;
+            NSArray *items = [NSArray arrayWithContentsOfURL:catalog error:nil];
+            for (NSDictionary *item in items) {
+                for (NSDictionary *entry in item[@"entries"]) {
+                    NSURL *script = [NSBundle.mainBundle URLForResource:entry[@"script"] withExtension:@"command"];
+                    if (!script || ![files isExecutableFileAtPath:script.path]) return 1;
+                }
+            }
+            return items.count ? 0 : 1;
         }
         if (argc == 2 && !strcmp(argv[1], "--running")) return instance() ? 0 : 1;
         if (argc == 2 && !strcmp(argv[1], "--stop")) {

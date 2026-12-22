@@ -78,6 +78,53 @@ class MenuTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 menubar.command(self.root, 'mihomo', action)
 
+    def test_update_actions_match_the_cli_and_only_run_the_selected_command(self):
+        # Capture argv instead of ever updating the test host. The prefix
+        # deliberately contains both a single quote and spaces.
+        python = self.root / 'bin/python3'
+        python.parent.mkdir(parents=True)
+        python.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit "${STUB_STATUS:-0}"\n')
+        python.chmod(0o755)
+        directory = self.root / 'Resources'
+        menubar.resources(self.root, directory)
+        catalog = plistlib.loads((directory / 'Updates.plist').read_bytes())
+        commands = {}
+        for item in catalog:
+            for entry in item['entries']:
+                args = entry['args']
+                key = tuple(args)
+                with self.subTest(command=key):
+                    self.assertNotIn(key, commands)
+                    name = args[0]
+                    spec = self.components[name]
+                    action = spec.get('implicit_action') or args[1]
+                    self.assertTrue(registry.supported(spec, action, 'macos'))
+                    if len(args) > 2 and args[2] != '--plan':
+                        self.assertIn(args[2], registry.targets(spec, action, REPO))
+                    self.assertEqual(entry['kind'], 'preview' if '--plan' in args else action)
+                    self.assertNotIn('--rebuild', args)
+                    self.assertNotIn('--all', args)
+                    script = directory / (entry['script'] + '.command')
+                    commands[key] = script
+                    expected = [*menubar.wb(self.root)[1:], *args]
+                    if key == ('menubar', 'upgrade'):
+                        expected += [*menubar.wb(self.root)[1:], 'menubar', 'restart']
+                    self.assertTrue(os.access(script, os.X_OK))
+                    self.assertEqual(sp.check_output(['/bin/sh', script], text=True).splitlines(), expected)
+        self.assertEqual(len(commands), len(set(commands.values())))
+        self.assertIn(('system', 'upgrade', '--plan'), commands)
+        for action in ('update', 'upgrade'):
+            for name in ('system', 'tailscale', 'menubar', 'gamepad', 'ollama', 'crossdesk', 'ai-agent'):
+                self.assertIn((name, action), commands)
+            for name, targets in [('emacs', ('runtime', 'packages')), ('mihomo', ('subscription', 'core', 'ui'))]:
+                for target in targets:
+                    self.assertIn((name, action, target), commands)
+            self.assertIn(('self-' + action,), commands)
+        failed = sp.run(['/bin/sh', commands['menubar', 'upgrade']], env=dict(os.environ, STUB_STATUS='1'),
+                        capture_output=True, text=True)
+        self.assertEqual(failed.returncode, 1)
+        self.assertNotIn('restart', failed.stdout)
+
     def test_permission_recovery_rechecks_state_under_lock(self):
         import gamepad
         app = gamepad.application(self.root)
@@ -127,4 +174,6 @@ class MenuTests(unittest.TestCase):
         binary = self.home / 'render'
         sp.run(['/usr/bin/clang', '-fobjc-arc', '-Wall', '-Wextra', '-Werror',
                 '-framework', 'Cocoa', REPO / 'tests/test-menubar.m', '-o', binary], check=True)
-        sp.run([binary], check=True, timeout=10)
+        catalog = self.home / 'Updates.plist'
+        catalog.write_bytes(plistlib.dumps(menubar.update_catalog()))
+        sp.run([binary, catalog], check=True, timeout=10)
