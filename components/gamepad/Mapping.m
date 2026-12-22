@@ -93,6 +93,7 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
 
 @interface Mapper : NSObject
 @property BOOL paused;
+@property BOOL slowPointer;
 @property BOOL ready;
 @property unsigned previous;
 @property NSDictionary *mapping;
@@ -104,7 +105,7 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
 @implementation Mapper {
     double _next[ButtonCount], _nextPage;
     int _page;
-    BOOL _switching;
+    BOOL _switching, _speedChord;
     double _switchAt;
     CGPoint _pointerRest, _scrollRest;
     NSString *_held[ButtonCount];
@@ -121,6 +122,7 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
         _held[i] = nil;
         _next[i] = 0;
     }
+    _speedChord = NO;
     _previous = 0;
     _ready = NO;
     _page = 0;
@@ -168,6 +170,15 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
         }
     }
     BOOL media = (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
+    // Consume L3 until release, including when X is released first.
+    unsigned l3 = 1u << LSB;
+    if (!(buttons & l3)) _speedChord = NO;
+    if (!select && media && (buttons & l3) && !(_previous & l3)) {
+        _speedChord = YES;
+        _slowPointer = !_slowPointer;
+        _pointerRest = _scrollRest = CGPointZero;
+    }
+    if (_speedChord) frame.lx = frame.ly = 0;
     BOOL display = (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
     for (int i = 0; i < ButtonCount; i++) {
         unsigned bit = 1u << i;
@@ -189,7 +200,7 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
             continue;
         }
         NSString *action = _mapping[names[i]];
-        if ((i == X && media) || (i == Y && display)) continue;
+        if ((i == X && media) || (i == Y && display) || (i == LSB && _speedChord)) continue;
         if (select) {
             action = i == Left ? @"switch-left" : i == Right ? @"switch-right" : @"none";
         } else if (i >= Up && i <= Right) {
@@ -222,8 +233,8 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
         frame.rx = frame.lx;
         frame.ry = frame.ly;
     }
-    double speed = [_mapping[@"PointerSpeed"] doubleValue];
-    double power = [_mapping[@"PointerPower"] doubleValue];
+    double speed = _slowPointer ? 1 : [_mapping[@"PointerSpeed"] doubleValue];
+    double power = _slowPointer ? 1 : [_mapping[@"PointerPower"] doubleValue];
     CGPoint delta = stick(frame.rx, -frame.ry, 12 * (speed ?: 1), power ?: 1, &_pointerRest);
     if (delta.x || delta.y) _move(delta);
 }

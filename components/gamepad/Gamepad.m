@@ -103,6 +103,8 @@ static void tap(NSString *action) {
 
 @implementation GamepadApp {
     NSStatusItem *_item;
+    NSPanel *_speedPanel;
+    NSTimer *_hideSpeed;
     NSMenuItem *_device, *_pause, *_permission, *_config;
     GCController *_controller;
     Mapper *_mapper;
@@ -210,10 +212,52 @@ static void tap(NSString *action) {
 
 - (void)tick:(NSTimer *)timer {
     if (_menuOpen || !_mapper.mapping || !_authorized) return;
-    BOOL wasPaused = _mapper.paused;
+    BOOL wasPaused = _mapper.paused, wasSlow = _mapper.slowPointer;
     [_mapper tick:sample((GCXboxGamepad *)_controller.extendedGamepad)
              time:NSProcessInfo.processInfo.systemUptime];
     if (_mapper.paused != wasPaused) [self savePause];
+    if (_mapper.slowPointer != wasSlow) {
+        [NSUserDefaults.standardUserDefaults setBool:_mapper.slowPointer forKey:@"SlowPointer"];
+        [self showSpeed];
+        [self refresh];
+    }
+}
+
+- (void)showSpeed {
+    // A non-activating overlay follows the pointer, including in full-screen spaces.
+    if (!_speedPanel) {
+        _speedPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 154, 42)
+            styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+            backing:NSBackingStoreBuffered defer:NO];
+        _speedPanel.opaque = NO;
+        _speedPanel.backgroundColor = NSColor.clearColor;
+        _speedPanel.ignoresMouseEvents = YES;
+        _speedPanel.level = NSStatusWindowLevel;
+        _speedPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                         NSWindowCollectionBehaviorFullScreenAuxiliary;
+        NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:_speedPanel.contentView.bounds];
+        view.material = NSVisualEffectMaterialHUDWindow;
+        view.state = NSVisualEffectStateActive;
+        view.wantsLayer = YES;
+        view.layer.cornerRadius = 12;
+        view.layer.masksToBounds = YES;
+        _speedPanel.contentView = view;
+    }
+    NSRect frame = NSScreen.mainScreen.frame;
+    for (NSScreen *screen in NSScreen.screens)
+        if (NSPointInRect(NSEvent.mouseLocation, screen.frame)) frame = screen.frame;
+    NSTextField *label = [NSTextField labelWithString:_mapper.slowPointer ? @"右摇杆 · 慢速" : @"右摇杆 · 快速"];
+    label.font = [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
+    [label sizeToFit];
+    [label setFrameOrigin:NSMakePoint(round((154-label.frame.size.width)/2), round((42-label.frame.size.height)/2))];
+    _speedPanel.contentView.subviews = @[label];
+    [_speedPanel setFrameOrigin:NSMakePoint(NSMidX(frame)-77, NSMinY(frame)+96)];
+    [_speedPanel orderFrontRegardless];
+    [_hideSpeed invalidate];
+    NSPanel *panel = _speedPanel;
+    _hideSpeed = [NSTimer scheduledTimerWithTimeInterval:0.9 repeats:NO block:^(__unused NSTimer *timer) {
+        [panel orderOut:nil];
+    }];
 }
 
 - (void)savePause {
@@ -266,6 +310,7 @@ static void tap(NSString *action) {
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     _path = [NSBundle.mainBundle objectForInfoDictionaryKey:@"WBMappingPath"];
     _mapper = [Mapper new];
+    _mapper.slowPointer = [NSUserDefaults.standardUserDefaults boolForKey:@"SlowPointer"];
     _mapper.paused = [NSUserDefaults.standardUserDefaults boolForKey:@"Paused"];
     __weak GamepadApp *weakSelf = self;
     _mapper.emit = ^(NSString *action, BOOL down) { [weakSelf emit:action down:down]; };
@@ -328,6 +373,7 @@ int main(int argc, const char **argv) {
                 printf("菜单栏应用：运行中 · %s\n", [info[@"state"] UTF8String]);
             else
                 puts(running ? "菜单栏应用：运行中" : "菜单栏应用：未运行");
+            printf("右摇杆：%s\n", [NSUserDefaults.standardUserDefaults boolForKey:@"SlowPointer"] ? "慢速" : "快速");
             (void)GCController.controllers;
             [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
             GCController *device = xbox();
