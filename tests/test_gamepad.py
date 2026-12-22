@@ -87,7 +87,7 @@ class GamepadTests(unittest.TestCase):
     def test_synthetic_input(self):
         binary = self.home / 'frames'
         subprocess.run(['/usr/bin/clang', '-fobjc-arc', '-Wall', '-Wextra', '-Werror',
-                        '-framework', 'Foundation', '-framework', 'CoreGraphics', REPO / 'tests/test-gamepad.m', '-o', binary], check=True)
+                        '-framework', 'Cocoa', '-framework', 'CoreGraphics', REPO / 'tests/test-gamepad.m', '-o', binary], check=True)
         subprocess.run([binary, gamepad.SOURCE / 'mapping.json'], check=True)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'native macOS bundle')

@@ -1,10 +1,32 @@
 // Frame-by-frame regression tests. No controller, GUI, or privacy access required.
 #import "../components/gamepad/Mapping.m"
 #include <assert.h>
+#import <AppKit/AppKit.h>
+
+static void checkClick(ClickSequence *seq, CGPoint point, double time, int count) {
+    for (int down = 1; down >= 0; down--) {
+        CGEventRef event = leftButtonEvent(seq, down, point, time + (down ? 0 : 0.04), 0.5);
+        NSEvent *native = [NSEvent eventWithCGEvent:event];
+        assert(native.type == (down ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp));
+        assert(native.clickCount == count);
+        CFRelease(event);
+    }
+}
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
         assert(argc == 2);
+        ClickSequence sequence = {0};
+        CGPoint word = CGPointMake(100, 150);
+        checkClick(&sequence, word, 1, 1);
+        checkClick(&sequence, CGPointMake(101, 151), 1.25, 2);
+        checkClick(&sequence, word, 1.48, 3);
+        checkClick(&sequence, word, 2.10, 1);
+        checkClick(&sequence, CGPointMake(108, 150), 2.30, 1);
+        trackClickMotion(&sequence, CGPointMake(120, 150));
+        checkClick(&sequence, CGPointMake(108, 150), 2.50, 1);
+        sequence.interrupted = YES;
+        checkClick(&sequence, CGPointMake(108, 150), 2.70, 1);
         Mapper *m = [Mapper new];
         m.mapping = readMapping([NSString stringWithUTF8String:argv[1]]);
         assert(m.mapping.count == ButtonCount + 3);
@@ -27,6 +49,13 @@ int main(int argc, const char **argv) {
         [events removeAllObjects];
 
         [m tick:idle time:1];
+        for (int i = 0; i < 2; i++) {
+            [m tick:a time:1 + 0.15*i];
+            [m tick:(Frame){.triggers={0,0.22}} time:1.03 + 0.15*i];
+            [m tick:idle time:1.06 + 0.15*i];
+        }
+        assert(([events isEqual:@[@"click+", @"click-", @"click+", @"click-"]]));
+        [events removeAllObjects];
         [m tick:menu time:1];
         [m tick:pair time:1];
         [m tick:pair time:2];

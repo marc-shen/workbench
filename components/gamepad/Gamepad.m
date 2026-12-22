@@ -109,14 +109,20 @@ static void tap(NSString *action) {
     GCController *_controller;
     Mapper *_mapper;
     NSTimer *_timer;
-    NSInteger _clicks;
+    NSInteger _leftHolds;
+    ClickSequence _sequence;
     BOOL _authorized;
     BOOL _postBlocked;
     BOOL _menuOpen;
     NSString *_path;
 }
 
+- (void)interruptClicks {
+    _sequence.interrupted = YES;
+}
+
 - (void)emit:(NSString *)action down:(BOOL)down {
+    if (down && ![action isEqual:@"click"]) [self interruptClicks];
     if ([action isEqual:@"switch-hold"]) {
         keyEvent(kVK_Command, down, down ? kCGEventFlagMaskCommand : 0);
         if (down) tapKey(kVK_Tab, kCGEventFlagMaskCommand);
@@ -128,12 +134,12 @@ static void tap(NSString *action) {
     } else if ([action isEqual:@"click"]) {
         // RT and RSB can be held together. Release only after the last one lifts.
         if (down) {
-            if (++_clicks > 1) return;
-        } else if (!_clicks || --_clicks > 0) {
+            if (++_leftHolds > 1) return;
+        } else if (!_leftHolds || --_leftHolds > 0) {
             return;
         }
-        post(CGEventCreateMouseEvent(NULL, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp,
-                                     cursor(), kCGMouseButtonLeft));
+        post(leftButtonEvent(&_sequence, down, cursor(), NSProcessInfo.processInfo.systemUptime,
+                             NSEvent.doubleClickInterval));
     } else if (down) {
         tap(action);
     }
@@ -149,7 +155,9 @@ static void tap(NSString *action) {
     if (CGGetDisplaysWithPoint(target, 1, &display, &count) == kCGErrorSuccess && !count &&
         CGGetDisplaysWithPoint(from, 1, &display, &count) == kCGErrorSuccess && count)
         bounds = CGDisplayBounds(display);
-    post(pointerEvent(target, delta, bounds, _clicks > 0));
+    CGEventRef event = pointerEvent(target, delta, bounds, _leftHolds > 0);
+    if (event) trackClickMotion(&_sequence, CGEventGetLocation(event));
+    post(event);
 }
 
 - (void)refresh {
@@ -172,8 +180,13 @@ static void tap(NSString *action) {
     _config.title = _mapper.mapping ? @"编辑按键映射…" : @"映射无效，点击修正…";
 }
 
-- (void)reload {
+- (void)resetInput {
     [_mapper reset];
+    _sequence = (ClickSequence){0};
+}
+
+- (void)reload {
+    [self resetInput];
     _mapper.mapping = readMapping(_path);
     [self refresh];
 }
@@ -197,7 +210,7 @@ static void tap(NSString *action) {
     BOOL authorized = trusted && CGPreflightPostEventAccess();
     BOOL postBlocked = trusted && !authorized;
     if (_controller == device && _authorized == authorized && _postBlocked == postBlocked) return;
-    [_mapper reset];
+    [self resetInput];
     _controller = device;
     _authorized = authorized;
     _postBlocked = postBlocked;
@@ -261,12 +274,13 @@ static void tap(NSString *action) {
 }
 
 - (void)savePause {
+    _sequence.interrupted = YES;
     [NSUserDefaults.standardUserDefaults setBool:_mapper.paused forKey:@"Paused"];
     [self refresh];
 }
 
 - (void)toggle {
-    [_mapper reset];
+    [self resetInput];
     _mapper.paused = !_mapper.paused;
     [self savePause];
 }
@@ -295,7 +309,7 @@ static void tap(NSString *action) {
 
 - (void)menuWillOpen:(NSMenu *)menu {
     _menuOpen = YES;
-    [_mapper reset];
+    [self resetInput];
 }
 
 - (void)menuDidClose:(NSMenu *)menu {
@@ -315,6 +329,7 @@ static void tap(NSString *action) {
     __weak GamepadApp *weakSelf = self;
     _mapper.emit = ^(NSString *action, BOOL down) { [weakSelf emit:action down:down]; };
     _mapper.scroll = ^(CGPoint delta) {
+        [weakSelf interruptClicks];
         post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2,
                                            (int32_t)delta.y, (int32_t)delta.x));
     };
@@ -344,7 +359,7 @@ static void tap(NSString *action) {
 }
 
 - (void)applicationWillTerminate:(NSNotification *)note {
-    [_mapper reset];
+    [self resetInput];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"RuntimeStatus"];
 }
 @end

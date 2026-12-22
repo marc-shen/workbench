@@ -91,6 +91,35 @@ static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOO
     return event;
 }
 
+// Click count is per press, independent of how many controls hold the button.
+typedef struct {
+    CGPoint origin;
+    double pressedAt;
+    int count;
+    BOOL interrupted;
+} ClickSequence;
+
+static void trackClickMotion(ClickSequence *sequence, CGPoint point) {
+    if (hypot(point.x - sequence->origin.x, point.y - sequence->origin.y) > 4)
+        sequence->interrupted = YES;
+}
+
+static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint point,
+                                  double now, double interval) {
+    trackClickMotion(sequence, point);
+    if (down) {
+        BOOL repeat = !sequence->interrupted && now - sequence->pressedAt <= interval;
+        sequence->count = repeat ? sequence->count + 1 : 1;
+        sequence->pressedAt = now;
+        sequence->origin = point;
+        sequence->interrupted = NO;
+    }
+    CGEventRef event = CGEventCreateMouseEvent(NULL, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp,
+                                               point, kCGMouseButtonLeft);
+    if (event) CGEventSetIntegerValueField(event, kCGMouseEventClickState, sequence->count);
+    return event;
+}
+
 @interface Mapper : NSObject
 @property BOOL paused;
 @property BOOL slowPointer;
