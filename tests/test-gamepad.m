@@ -245,7 +245,7 @@ int main(int argc, const char **argv) {
         assert([keys()[@"cmd+v"] intValue] == kVK_ANSI_V);
         assert([keys()[@"cmd+w"] intValue] == kVK_ANSI_W);
         for (NSNumber *button in @[@(LB), @(RB), @(View)]) {
-            Frame mod = {.buttons = 1u << (button.intValue == View ? Y : X)};
+            Frame mod = x;
             Frame key = {.buttons = 1u << button.intValue};
             Frame chord = {.buttons = mod.buttons | key.buttons};
             for (int liftModFirst = 0; liftModFirst <= 1; liftModFirst++) {
@@ -259,6 +259,10 @@ int main(int argc, const char **argv) {
         assert(([events isEqual:@[@"cmd+c+", @"cmd+c-", @"cmd+c+", @"cmd+c-",
             @"cmd+v+", @"cmd+v-", @"cmd+v+", @"cmd+v-",
             @"cmd+w+", @"cmd+w-", @"cmd+w+", @"cmd+w-"]]));
+        [events removeAllObjects];
+        [m tick:(Frame){.buttons = (1u << Y) | (1u << View)} time:12];
+        [m tick:idle time:12.05];
+        assert(([events isEqual:@[@"cmd+tab+", @"cmd+tab-"]]));
         [events removeAllObjects];
         Frame l3 = {.buttons = 1u << LSB};
         Frame toggle = {.buttons = x.buttons | l3.buttons, .rx = 1, .ly = 0.4};

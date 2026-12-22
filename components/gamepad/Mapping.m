@@ -276,9 +276,10 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
     }
     // Leave a short window for View + Menu. A tap still switches on release.
     unsigned view = 1u << View, horizontal = (1u << Left) | (1u << Right);
+    BOOL media = !_keyboardVisible && (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
     BOOL display = !_keyboardVisible && (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
     // Choose on Select down, fire on release so View + Menu can still cancel it.
-    if (display && (buttons & view) && !(_previous & view)) _held[View] = @"cmd+w";
+    if (media && (buttons & view) && !(_previous & view)) _held[View] = @"cmd+w";
     BOOL select = !_held[View] && !_keyboardVisible && [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
     if (select) {
         if (!(_previous & view)) _switchAt = now + 0.12;
@@ -287,7 +288,6 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
             _emit(@"switch-hold", YES);
         }
     }
-    BOOL media = !_keyboardVisible && (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
     // Latch the chord until Start is released, even if X lifts first.
     if (media && (buttons & (1u << Menu)) && !_keyboardChord) {
         _keyboardChord = YES;
