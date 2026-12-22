@@ -17,5 +17,6 @@
   "Menu": "cmd+space",
   "Share": "none",
   "LeftStick": "scroll",
-  "PointerSpeed": 1.5
+  "PointerSpeed": 1.0,
+  "PointerPower": 1.0
 }

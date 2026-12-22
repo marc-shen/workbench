@@ -70,7 +70,10 @@ workbench gamepad status
 | A / B | 回车 / Esc |
 | 按住 X ＋ 十字键 ↑ ↓ ← → | 音量加、音量减、上一曲、下一曲 |
 | 按住 Y ＋ 十字键 ↑ ↓ ← → | 亮度加、亮度减、暂停、继续播放 |
-| View（Select）/ Menu（Start）单独松开 | ⌘Tab 切换应用 / ⌘空格 |
+| 按住 X ＋ Y ＋ 十字键 ↑ / ↓ | 上一个 / 下一个标签页（⌘⇧[ / ⌘⇧]） |
+| 按住 X ＋ Y ＋ 十字键 ← / → | 网页后退 / 前进（⌘[ / ⌘]） |
+| View（Select） | 短按 ⌘Tab 快速切换，按住约 0.12 秒显示应用切换器，用十字键左右选择，松开确认 |
+| Menu（Start） | ⌘空格 |
 | View + Menu | 暂停或恢复手柄，不触发单键快捷键 |
 | Share 和 Xbox 徽标 | 默认交给系统 |
 
@@ -104,8 +107,11 @@ X、Y 单按没有动作。先按住功能键，再按方向，松开方向键�
 ## 自定义
 
 菜单栏选「编辑按键映射…」，修改 `~/Software/config/gamepad/mapping.json`，保存后点「重新载入映射」。
-`PointerSpeed` 设置鼠标速度倍率，取值 0.5 到 3，默认配置为 1.5。设为 1 或省略此项恢复原速。
-倍率大于 1 时，轻推至 25% 保持原速，随后平滑提速，推至 65% 达到设定倍率。不会改变滚动速度。
+`PointerSpeed` 设置指针速度倍率，取值 0.5 到 3，默认 1.0。`PointerPower` 设置曲线指数，
+取值 1 到 3，默认 1.0。摇杆中心 15% 为圆形死区，死区以外的行程按比例映射到速度。
+默认线性响应参考 [Steam Input](https://partner.steamgames.com/doc/features/steam_controller/input_source_modes)
+和 [JoyShockMapper](https://github.com/JibbSmart/JoyShockMapper/blob/master/README.md)。
+提高指数可降低中小幅度的速度，满推速度保持不变。两项均不影响滚动。
 修改后重新载入映射即可，无需重新签名。
 
 保留[默认文件](../components/gamepad/mapping.json)的按钮键名。`LeftStick` 默认设为 `scroll` 启用全向滚动，设为 `pages` 恢复旧版四向翻页，

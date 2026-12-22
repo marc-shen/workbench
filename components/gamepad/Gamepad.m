@@ -42,6 +42,17 @@ static CGPoint cursor(void) {
     return point;
 }
 
+static void keyEvent(CGKeyCode code, BOOL down, CGEventFlags flags) {
+    CGEventRef event = CGEventCreateKeyboardEvent(NULL, code, down);
+    if (event) CGEventSetFlags(event, flags);
+    post(event);
+}
+
+static void tapKey(CGKeyCode code, CGEventFlags flags) {
+    keyEvent(code, YES, flags);
+    keyEvent(code, NO, flags);
+}
+
 static void tap(NSString *action) {
     if ([action hasPrefix:@"scroll-"]) {
         post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1,
@@ -81,17 +92,9 @@ static void tap(NSString *action) {
         CGEventFlags flags = [action hasPrefix:@"cmd+"] ? kCGEventFlagMaskCommand : 0;
         if ([action containsString:@"shift+"]) flags |= kCGEventFlagMaskShift;
         BOOL switchApp = [action isEqual:@"cmd+tab"];
-        if (switchApp) post(CGEventCreateKeyboardEvent(NULL, kVK_Command, true));
-        for (int down = 1; down >= 0; down--) {
-            CGEventRef event = CGEventCreateKeyboardEvent(NULL, [keys()[action] unsignedShortValue], down);
-            if (event) CGEventSetFlags(event, flags);
-            post(event);
-        }
-        if (switchApp) {
-            CGEventRef release = CGEventCreateKeyboardEvent(NULL, kVK_Command, false);
-            if (release) CGEventSetFlags(release, 0);
-            post(release);
-        }
+        if (switchApp) keyEvent(kVK_Command, YES, kCGEventFlagMaskCommand);
+        tapKey([keys()[action] unsignedShortValue], flags);
+        if (switchApp) keyEvent(kVK_Command, NO, 0);
     }
 }
 
@@ -112,7 +115,15 @@ static void tap(NSString *action) {
 }
 
 - (void)emit:(NSString *)action down:(BOOL)down {
-    if ([action isEqual:@"click"]) {
+    if ([action isEqual:@"switch-hold"]) {
+        keyEvent(kVK_Command, down, down ? kCGEventFlagMaskCommand : 0);
+        if (down) tapKey(kVK_Tab, kCGEventFlagMaskCommand);
+    } else if ([action hasPrefix:@"switch-"]) {
+        if (!down) return;
+        if ([action isEqual:@"switch-cancel"]) tapKey(kVK_Escape, kCGEventFlagMaskCommand);
+        else tapKey(kVK_Tab, kCGEventFlagMaskCommand |
+                    ([action isEqual:@"switch-left"] ? kCGEventFlagMaskShift : 0));
+    } else if ([action isEqual:@"click"]) {
         // RT and RSB can be held together. Release only after the last one lifts.
         if (down) {
             if (++_clicks > 1) return;

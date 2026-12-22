@@ -32,8 +32,11 @@ static NSDictionary *readMapping(NSString *path) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSDictionary *map = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![map isKindOfClass:NSDictionary.class]) return nil;
-    NSNumber *speed = map[@"PointerSpeed"];
-    if (map.count != ButtonCount + (map[@"LeftStick"] != nil) + (speed != nil)) return nil;
+    NSNumber *speed = map[@"PointerSpeed"], *power = map[@"PointerPower"];
+    if (map.count != ButtonCount + (map[@"LeftStick"] != nil) + (speed != nil) + (power != nil)) return nil;
+    if (power && (![power isKindOfClass:NSNumber.class] ||
+                  CFGetTypeID((__bridge CFTypeRef)power) == CFBooleanGetTypeID() ||
+                  !(power.doubleValue >= 1 && power.doubleValue <= 3))) return nil;
     if (speed && (![speed isKindOfClass:NSNumber.class] ||
                   CFGetTypeID((__bridge CFTypeRef)speed) == CFBooleanGetTypeID() ||
                   !(speed.doubleValue >= 0.5 && speed.doubleValue <= 3))) return nil;
@@ -56,26 +59,21 @@ typedef struct {
 
 // Apply the dead zone and response curve to the radius, keeping the input angle.
 static const double deadZone = 0.15;
-static CGPoint stick(double x, double y, double maximum, CGPoint *remainder) {
+static CGPoint stick(double x, double y, double maximum, double power, CGPoint *remainder) {
     double radius = hypot(x, y);
     if (radius <= deadZone) {
         *remainder = CGPointZero;
         return CGPointZero;
     }
     double v = (fmin(radius, 1) - deadZone) / (1 - deadZone);
-    double scale = maximum * v * (0.15 + 0.85 * v) / radius;
+    // Scroll retains its existing curve. Pointer power 1 is linear.
+    double response = power == 0 ? v * (0.15 + 0.85 * v) : pow(v, power);
+    double scale = maximum * response / radius;
     // Carry subpixel motion forward even when the OS rounds cursor positions.
     double dx = remainder->x + x * scale, dy = remainder->y + y * scale;
     CGPoint delta = CGPointMake(round(dx), round(dy));
     *remainder = CGPointMake(dx - delta.x, dy - delta.y);
     return delta;
-}
-
-static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
-    // Keep fine movements unchanged, reaching full boost at 65% deflection.
-    double t = fmin(1, fmax(0, (hypot(x, y) - 0.25) / 0.40));
-    double gain = speed <= 1 ? speed : 1 + (speed - 1) * t * t * (3 - 2 * t);
-    return stick(x, y, 12 * gain, rest);
 }
 
 @interface Mapper : NSObject
@@ -91,11 +89,18 @@ static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
 @implementation Mapper {
     double _next[ButtonCount], _nextPage;
     int _page;
+    BOOL _switching;
+    double _switchAt;
     CGPoint _pointerRest, _scrollRest;
     NSString *_held[ButtonCount];
 }
 
 - (void)reset {
+    if (_switching) {
+        _emit(@"switch-cancel", YES);
+        _emit(@"switch-hold", NO);
+        _switching = NO;
+    }
     for (int i = 0; i < ButtonCount; i++) {
         if ([_held[i] isEqual:@"click"]) _emit(@"click", NO);
         _held[i] = nil;
@@ -137,14 +142,29 @@ static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
         return;
     }
     if (_paused) return;
+    // Leave a short window for View + Menu. A tap still switches on release.
+    unsigned view = 1u << View, horizontal = (1u << Left) | (1u << Right);
+    BOOL select = [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
+    if (select) {
+        if (!(_previous & view)) _switchAt = now + 0.12;
+        if (!_switching && (now >= _switchAt || (buttons & horizontal))) {
+            _switching = YES;
+            _emit(@"switch-hold", YES);
+        }
+    }
     BOOL media = (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
     BOOL display = (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
     for (int i = 0; i < ButtonCount; i++) {
         unsigned bit = 1u << i;
         if (pair & bit) {
             if ((_previous & bit) && !(buttons & bit)) {
-                _emit(_mapping[names[i]], YES);
-                _emit(_mapping[names[i]], NO);
+                if (i == View && _switching) {
+                    _emit(@"switch-hold", NO);
+                    _switching = NO;
+                } else {
+                    _emit(_mapping[names[i]], YES);
+                    _emit(_mapping[names[i]], NO);
+                }
             }
             continue;
         }
@@ -155,8 +175,10 @@ static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
         }
         NSString *action = _mapping[names[i]];
         if ((i == X && media) || (i == Y && display)) continue;
-        if (i >= Up && i <= Right) {
-            if (media && display) action = @"none";
+        if (select) {
+            action = i == Left ? @"switch-left" : i == Right ? @"switch-right" : @"none";
+        } else if (i >= Up && i <= Right) {
+            if (media && display) action = (@[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"])[i-Up];
             else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
             else if (display) action = (@[@"brightness-up", @"brightness-down", @"pause", @"play"])[i-Up];
         }
@@ -173,11 +195,12 @@ static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
         }
     }
     _previous = buttons;
+    if (select) return;
     if ([_mapping[@"LeftStick"] isEqual:@"pages"]) {
         [self page:frame time:now];
     } else if ([_mapping[@"LeftStick"] isEqual:@"scroll"]) {
         // CoreGraphics scroll axes are positive toward the left and up.
-        CGPoint scroll = stick(-frame.lx, frame.ly, 24, &_scrollRest);
+        CGPoint scroll = stick(-frame.lx, frame.ly, 24, 0, &_scrollRest);
         if (scroll.x || scroll.y) _scroll(scroll);
     } else if (hypot(frame.lx, frame.ly) > hypot(frame.rx, frame.ry)) {
         // Existing dual-pointer mappings use the stronger stick.
@@ -185,7 +208,8 @@ static CGPoint pointer(double x, double y, double speed, CGPoint *rest) {
         frame.ry = frame.ly;
     }
     double speed = [_mapping[@"PointerSpeed"] doubleValue];
-    CGPoint delta = pointer(frame.rx, -frame.ry, speed > 0 ? speed : 1, &_pointerRest);
+    double power = [_mapping[@"PointerPower"] doubleValue];
+    CGPoint delta = stick(frame.rx, -frame.ry, 12 * (speed ?: 1), power ?: 1, &_pointerRest);
     if (delta.x || delta.y) _move(delta);
 }
 @end

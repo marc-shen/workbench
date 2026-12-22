@@ -7,7 +7,7 @@ int main(int argc, const char **argv) {
         assert(argc == 2);
         Mapper *m = [Mapper new];
         m.mapping = readMapping([NSString stringWithUTF8String:argv[1]]);
-        assert(m.mapping.count == ButtonCount + 2);
+        assert(m.mapping.count == ButtonCount + 3);
         NSMutableArray *events = [NSMutableArray array];
         __block CGPoint delta = {0};
         m.move = ^(CGPoint p) { delta = p; };
@@ -43,6 +43,25 @@ int main(int argc, const char **argv) {
         assert(events.count == 2 && [events[0] isEqual:@"cmd+space+"]);
         [events removeAllObjects];
 
+        Frame view = {.buttons = 1u << View};
+        [m tick:view time:3.1];
+        [m tick:view time:3.3];
+        [m tick:view time:3.5];
+        assert(([events isEqual:@[@"switch-hold+"]]));
+        [m tick:(Frame){.buttons = view.buttons | (1u << Left)} time:3.6];
+        [m tick:view time:3.7];
+        [m tick:(Frame){.buttons = view.buttons | (1u << Right)} time:3.8];
+        [m tick:view time:3.9];
+        assert(([events isEqual:@[@"switch-hold+", @"switch-left+", @"switch-left-", @"switch-right+", @"switch-right-"]]));
+        [m tick:idle time:4];
+        assert(events.count == 6 && [events.lastObject isEqual:@"switch-hold-"]);
+        [events removeAllObjects];
+        [m tick:view time:4];
+        [m tick:view time:4.2];
+        [m reset];
+        assert(([events isEqual:@[@"switch-hold+", @"switch-cancel+", @"switch-hold-"]]));
+        [events removeAllObjects];
+        [m tick:idle time:4];
         Frame trigger = {.triggers = {0.3, 0}};
         [m tick:trigger time:4];
         [m tick:trigger time:5];
@@ -53,20 +72,21 @@ int main(int argc, const char **argv) {
         NSArray *plain = @[@"up", @"down", @"left", @"right"];
         NSArray *media = @[@"volume-up", @"volume-down", @"previous", @"next"];
         NSArray *display = @[@"brightness-up", @"brightness-down", @"pause", @"play"];
-        for (int layer = 0; layer < 3; layer++) {
-            unsigned modifier = layer == 1 ? 1u << X : layer == 2 ? 1u << Y : 0;
+        NSArray *browser = @[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"];
+        for (int layer = 0; layer < 4; layer++) {
+            unsigned modifier = (layer & 1 ? 1u << X : 0) | (layer & 2 ? 1u << Y : 0);
             for (int i = Up; i <= Right; i++) {
-                NSString *action = (@[plain, media, display])[layer][i-Up];
+                NSString *action = (@[plain, media, display, browser])[layer][i-Up];
                 [m tick:(Frame){.buttons = modifier} time:7];
                 assert(!events.count);
                 Frame chord = {.buttons = modifier | (1u << i)};
                 [m tick:chord time:7.1];
                 [m tick:chord time:7.6];
-                assert(events.count == (layer && i <= Down ? 2 : 1));
+                assert(events.count == ((layer == 1 || layer == 2) && i <= Down ? 2 : 1));
                 assert([events[0] isEqual:[action stringByAppendingString:@"+"]]);
                 [m tick:(Frame){.buttons = 1u << i} time:8];
                 [m tick:idle time:9];
-                assert(events.count == (layer && i <= Down ? 3 : 2));
+                assert(events.count == ((layer == 1 || layer == 2) && i <= Down ? 3 : 2));
                 assert([events.lastObject isEqual:[action stringByAppendingString:@"-"]]);
                 [events removeAllObjects];
             }
@@ -74,8 +94,8 @@ int main(int argc, const char **argv) {
         for (NSNumber *button in @[@(A), @(B), @(View), @(LB), @(RB)]) {
             Frame pressed = {.buttons = 1u << button.intValue};
             [m tick:pressed time:10];
-            [m tick:pressed time:10.3];
-            [m tick:idle time:11];
+            [m tick:pressed time:10.05];
+            [m tick:idle time:10.08];
         }
         assert(([events isEqual:@[@"enter+", @"enter-", @"escape+", @"escape-", @"cmd+tab+", @"cmd+tab-",
             @"pageup+", @"pageup-", @"pagedown+", @"pagedown-"]]));
@@ -92,28 +112,28 @@ int main(int argc, const char **argv) {
         assert(!events.count && !delta.x && !delta.y);
         scroll = CGPointZero;
         [m tick:(Frame){.lx=0.8, .ly=0.6, .rx=0.6, .ry=0.8} time:11.2];
-        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 11 && delta.y == -14);
+        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 7 && delta.y == -10);
         [m tick:idle time:11.3];
         // Even at shallow angles, both components survive over time.
         for (int degrees = 0; degrees < 360; degrees++) {
             double angle = degrees * M_PI / 180;
             CGPoint rest = {0}, total = {0};
             for (int i = 0; i < 60; i++) {
-                CGPoint step = pointer(cos(angle), sin(angle), 1.5, &rest);
+                CGPoint step = stick(cos(angle), sin(angle), 12, 1, &rest);
                 total.x += step.x;
                 total.y += step.y;
             }
-            assert(hypot(total.x - 1080*cos(angle), total.y - 1080*sin(angle)) < 0.72);
+            assert(hypot(total.x - 720*cos(angle), total.y - 720*sin(angle)) < 0.72);
         }
         CGPoint rest = {0};
-        CGPoint baseline = {0};
-        for (int i = 0; i < 60; i++)
-            assert(pointer(0.22, 0, 1.5, &rest).x == pointer(0.22, 0, 1, &baseline).x);
-        rest = CGPointZero;
-        double slow = 0;
-        for (int i = 0; i < 60; i++) slow += stick(0.2, 0, 12, &rest).x;
-        assert(slow > 0 && slow < 15);
-        assert(stick(0.1, 0.1, 12, &rest).x == 0 && !rest.x && !rest.y);
+        for (int n = 1; n <= 10; n++) {
+            double displacement = 0;
+            rest = CGPointZero;
+            for (int i = 0; i < 60; i++)
+                displacement += stick(0.15 + 0.085*n, 0, 12, 1, &rest).x;
+            assert(displacement == 72*n);
+        }
+        assert(stick(0.1, 0.1, 12, 1, &rest).x == 0 && !rest.x && !rest.y);
         NSMutableDictionary *pages = [m.mapping mutableCopy];
         pages[@"LeftStick"] = @"pages";
         m.mapping = pages;
@@ -128,7 +148,7 @@ int main(int argc, const char **argv) {
         assert(delta.x == 0 && delta.y == 0);
         [events removeAllObjects];
         [m tick:(Frame){.rx=-1, .ry=0.5, .triggers={0,1}} time:14];
-        assert(delta.x == -16 && delta.y == -8);
+        assert(delta.x == -11 && delta.y == -5);
         [m tick:pair time:15];
         assert(([events isEqual:@[@"click+", @"click-"]]));
         NSString *legacy = [[[NSString stringWithUTF8String:argv[1]] stringByDeletingLastPathComponent]

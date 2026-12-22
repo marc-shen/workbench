@@ -109,6 +109,9 @@ class GamepadTests(unittest.TestCase):
         self.assertFalse((self.home / 'Library/LaunchAgents/org.workbench.gamepad.plist').exists())
         original = binary.stat().st_ino
         mapping = json.loads(config.read_text())
+        for power in (True, 'linear', 0.9, 3.1):
+            config.write_text(json.dumps(dict(mapping, PointerPower=power)))
+            run('check', ok=False)
         for speed in (True, 'fast', 0, 3.1):
             config.write_text(json.dumps(dict(mapping, PointerSpeed=speed)))
             run('check', ok=False)
