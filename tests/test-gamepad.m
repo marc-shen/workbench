@@ -72,6 +72,23 @@ int main(int argc, const char **argv) {
         assert(events.count == 2 && [events[0] isEqual:@"cmd+space+"]);
         [events removeAllObjects];
 
+        Frame keyboard = {.buttons = (1u << X) | (1u << Menu)};
+        Frame modifier = {.buttons = 1u << X};
+        [m tick:modifier time:3];
+        [m tick:keyboard time:3.1];
+        [m tick:keyboard time:3.5];
+        [m tick:menu time:3.6];
+        [m tick:idle time:3.7];
+        [m tick:keyboard time:3.8];
+        [m tick:modifier time:3.9];
+        [m tick:idle time:4];
+        assert(([events isEqual:@[@"keyboard-viewer+", @"keyboard-viewer+"]]));
+        [events removeAllObjects];
+        [m tick:menu time:4.1];
+        [m tick:idle time:4.2];
+        assert(([events isEqual:@[@"cmd+space+", @"cmd+space-"]]));
+        [events removeAllObjects];
+
         Frame view = {.buttons = 1u << View};
         [m tick:view time:3.1];
         [m tick:view time:3.3];

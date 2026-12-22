@@ -134,7 +134,7 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
 @implementation Mapper {
     double _next[ButtonCount], _nextPage;
     int _page;
-    BOOL _switching, _speedChord;
+    BOOL _switching, _speedChord, _keyboardChord;
     double _switchAt;
     CGPoint _pointerRest, _scrollRest;
     NSString *_held[ButtonCount];
@@ -151,7 +151,7 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
         _held[i] = nil;
         _next[i] = 0;
     }
-    _speedChord = NO;
+    _speedChord = _keyboardChord = NO;
     _previous = 0;
     _ready = NO;
     _page = 0;
@@ -199,6 +199,11 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
         }
     }
     BOOL media = (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
+    // Latch the chord until Start is released, even if X lifts first.
+    if (media && (buttons & (1u << Menu)) && !_keyboardChord) {
+        _keyboardChord = YES;
+        _emit(@"keyboard-viewer", YES);
+    }
     // Consume L3 until release, including when X is released first.
     unsigned l3 = 1u << LSB;
     if (!(buttons & l3)) _speedChord = NO;
@@ -213,7 +218,9 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
         unsigned bit = 1u << i;
         if (pair & bit) {
             if ((_previous & bit) && !(buttons & bit)) {
-                if (i == View && _switching) {
+                if (i == Menu && _keyboardChord) {
+                    _keyboardChord = NO;
+                } else if (i == View && _switching) {
                     _emit(@"switch-hold", NO);
                     _switching = NO;
                 } else {

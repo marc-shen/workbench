@@ -53,6 +53,42 @@ static void tapKey(CGKeyCode code, CGEventFlags flags) {
     keyEvent(code, NO, flags);
 }
 
+static id axValue(id element, CFStringRef attribute) {
+    CFTypeRef value = NULL;
+    if (element) AXUIElementCopyAttributeValue((__bridge AXUIElementRef)element, attribute, &value);
+    return CFBridgingRelease(value);
+}
+
+// Use the system Input menu's Show/Hide Keyboard Viewer command. AXPress on a
+// menu bar item can block until its menu closes, so bound the wait and poll.
+static BOOL toggleKeyboardViewer(void) {
+    NSRunningApplication *agent = [NSRunningApplication
+        runningApplicationsWithBundleIdentifier:@"com.apple.TextInputMenuAgent"].firstObject;
+    if (!agent || !AXIsProcessTrusted()) return NO;
+    id app = CFBridgingRelease(AXUIElementCreateApplication(agent.processIdentifier));
+    id bar = axValue(app, kAXExtrasMenuBarAttribute);
+    id item = [axValue(bar, kAXChildrenAttribute) firstObject];
+    if (!item) return NO;
+    AXUIElementRef button = (__bridge AXUIElementRef)item;
+    AXUIElementSetMessagingTimeout(button, 0.08);
+    AXUIElementPerformAction(button, kAXPressAction);
+    id menu = nil;
+    for (int i = 0; i < 12; i++) {
+        [NSThread sleepForTimeInterval:0.025];
+        menu = [axValue(item, kAXChildrenAttribute) firstObject];
+        for (id row in axValue(menu, kAXChildrenAttribute)) {
+            if (![axValue(row, kAXIdentifierAttribute) isEqual:@"toggle"]) continue;
+            // The identifier is shared by Show and Hide in the Input menu.
+            if (AXUIElementPerformAction((__bridge AXUIElementRef)row, kAXPressAction) == kAXErrorSuccess)
+                return YES;
+            AXUIElementPerformAction((__bridge AXUIElementRef)menu, kAXCancelAction);
+            return NO;
+        }
+    }
+    if (menu) AXUIElementPerformAction((__bridge AXUIElementRef)menu, kAXCancelAction);
+    return NO;
+}
+
 static void tap(NSString *action) {
     if ([action hasPrefix:@"scroll-"]) {
         post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1,
@@ -103,8 +139,8 @@ static void tap(NSString *action) {
 
 @implementation GamepadApp {
     NSStatusItem *_item;
-    NSPanel *_speedPanel;
-    NSTimer *_hideSpeed;
+    NSPanel *_hintPanel;
+    NSTimer *_hideHint;
     NSMenuItem *_device, *_pause, *_permission, *_config;
     GCController *_controller;
     Mapper *_mapper;
@@ -113,7 +149,7 @@ static void tap(NSString *action) {
     ClickSequence _sequence;
     BOOL _authorized;
     BOOL _postBlocked;
-    BOOL _menuOpen;
+    BOOL _menuOpen, _keyboardPending;
     NSString *_path;
 }
 
@@ -123,7 +159,17 @@ static void tap(NSString *action) {
 
 - (void)emit:(NSString *)action down:(BOOL)down {
     if (down && ![action isEqual:@"click"]) [self interruptClicks];
-    if ([action isEqual:@"switch-hold"]) {
+    if ([action isEqual:@"keyboard-viewer"]) {
+        if (!down || _keyboardPending) return;
+        _keyboardPending = YES;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            BOOL ok = toggleKeyboardViewer();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self->_keyboardPending = NO;
+                if (!ok) [self showHint:@"请启用输入法菜单"];
+            });
+        });
+    } else if ([action isEqual:@"switch-hold"]) {
         keyEvent(kVK_Command, down, down ? kCGEventFlagMaskCommand : 0);
         if (down) tapKey(kVK_Tab, kCGEventFlagMaskCommand);
     } else if ([action hasPrefix:@"switch-"]) {
@@ -231,44 +277,44 @@ static void tap(NSString *action) {
     if (_mapper.paused != wasPaused) [self savePause];
     if (_mapper.slowPointer != wasSlow) {
         [NSUserDefaults.standardUserDefaults setBool:_mapper.slowPointer forKey:@"SlowPointer"];
-        [self showSpeed];
+        [self showHint:_mapper.slowPointer ? @"右摇杆 · 慢速" : @"右摇杆 · 快速"];
         [self refresh];
     }
 }
 
-- (void)showSpeed {
+- (void)showHint:(NSString *)text {
     // A non-activating overlay follows the pointer, including in full-screen spaces.
-    if (!_speedPanel) {
-        _speedPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 154, 42)
+    if (!_hintPanel) {
+        _hintPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 154, 42)
             styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
             backing:NSBackingStoreBuffered defer:NO];
-        _speedPanel.opaque = NO;
-        _speedPanel.backgroundColor = NSColor.clearColor;
-        _speedPanel.ignoresMouseEvents = YES;
-        _speedPanel.level = NSStatusWindowLevel;
-        _speedPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+        _hintPanel.opaque = NO;
+        _hintPanel.backgroundColor = NSColor.clearColor;
+        _hintPanel.ignoresMouseEvents = YES;
+        _hintPanel.level = NSStatusWindowLevel;
+        _hintPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
                                          NSWindowCollectionBehaviorFullScreenAuxiliary;
-        NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:_speedPanel.contentView.bounds];
+        NSVisualEffectView *view = [[NSVisualEffectView alloc] initWithFrame:_hintPanel.contentView.bounds];
         view.material = NSVisualEffectMaterialHUDWindow;
         view.state = NSVisualEffectStateActive;
         view.wantsLayer = YES;
         view.layer.cornerRadius = 12;
         view.layer.masksToBounds = YES;
-        _speedPanel.contentView = view;
+        _hintPanel.contentView = view;
     }
     NSRect frame = NSScreen.mainScreen.frame;
     for (NSScreen *screen in NSScreen.screens)
         if (NSPointInRect(NSEvent.mouseLocation, screen.frame)) frame = screen.frame;
-    NSTextField *label = [NSTextField labelWithString:_mapper.slowPointer ? @"右摇杆 · 慢速" : @"右摇杆 · 快速"];
+    NSTextField *label = [NSTextField labelWithString:text];
     label.font = [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
     [label sizeToFit];
     [label setFrameOrigin:NSMakePoint(round((154-label.frame.size.width)/2), round((42-label.frame.size.height)/2))];
-    _speedPanel.contentView.subviews = @[label];
-    [_speedPanel setFrameOrigin:NSMakePoint(NSMidX(frame)-77, NSMinY(frame)+96)];
-    [_speedPanel orderFrontRegardless];
-    [_hideSpeed invalidate];
-    NSPanel *panel = _speedPanel;
-    _hideSpeed = [NSTimer scheduledTimerWithTimeInterval:0.9 repeats:NO block:^(__unused NSTimer *timer) {
+    _hintPanel.contentView.subviews = @[label];
+    [_hintPanel setFrameOrigin:NSMakePoint(NSMidX(frame)-77, NSMinY(frame)+96)];
+    [_hintPanel orderFrontRegardless];
+    [_hideHint invalidate];
+    NSPanel *panel = _hintPanel;
+    _hideHint = [NSTimer scheduledTimerWithTimeInterval:0.9 repeats:NO block:^(__unused NSTimer *timer) {
         [panel orderOut:nil];
     }];
 }
