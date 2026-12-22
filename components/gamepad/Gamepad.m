@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import <ApplicationServices/ApplicationServices.h>
 #import <GameController/GameController.h>
 #import <IOKit/hidsystem/ev_keymap.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
@@ -78,6 +79,7 @@ static void tap(NSString *action) {
     NSTimer *_timer;
     NSInteger _clicks;
     BOOL _authorized;
+    BOOL _postBlocked;
     BOOL _menuOpen;
     NSString *_path;
 }
@@ -106,7 +108,8 @@ static void tap(NSString *action) {
 }
 
 - (void)refresh {
-    NSString *status = !_mapper.mapping ? @"映射文件无效" : !_authorized ? @"需要辅助功能权限" :
+    NSString *status = !_mapper.mapping ? @"映射文件无效" : _postBlocked ? @"辅助功能已开启，键鼠事件仍被拒绝" :
+                       !_authorized ? @"需要辅助功能权限" :
                        _mapper.paused ? @"已暂停" : !_controller ? @"等待 Xbox 手柄" : @"遥控中";
     // The CLI's own privacy context can differ from the GUI's. Report the GUI's
     // decision only for the process actually running at this bundle path.
@@ -120,6 +123,7 @@ static void tap(NSString *action) {
                                 : [@"未连接 · " stringByAppendingString:status];
     _pause.title = _mapper.paused ? @"恢复遥控  (View + Menu)" : @"暂停遥控  (View + Menu)";
     _permission.hidden = _authorized;
+    _permission.title = _postBlocked ? @"查看键鼠权限修复方法…" : @"授权辅助功能…";
     _config.title = _mapper.mapping ? @"编辑按键映射…" : @"映射无效，点击修正…";
 }
 
@@ -133,10 +137,12 @@ static void tap(NSString *action) {
     GCController *device = [_controller.extendedGamepad isKindOfClass:GCXboxGamepad.class] &&
                            [GCController.controllers containsObject:_controller] ? _controller : xbox();
     BOOL authorized = CGPreflightPostEventAccess();
-    if (_controller == device && _authorized == authorized) return;
+    BOOL postBlocked = !authorized && AXIsProcessTrusted();
+    if (_controller == device && _authorized == authorized && _postBlocked == postBlocked) return;
     [_mapper reset];
     _controller = device;
     _authorized = authorized;
+    _postBlocked = postBlocked;
     [_timer invalidate];
     _timer = nil;
     if (_controller && _authorized) {
@@ -166,9 +172,16 @@ static void tap(NSString *action) {
 }
 
 - (void)authorize {
-    CGRequestPostEventAccess();
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:
-        @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+    // A separate PostEvent request can leave an explicit denial in place even
+    // after the user enables Accessibility. Request only the permission shown.
+    NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
+    if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options)) return;
+    [self updateDevice];
+    if (!_postBlocked) return;
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"辅助功能已开启，键鼠事件仍被拒绝";
+    alert.informativeText = @"请先退出并重新打开应用。若问题仍在，退出应用后在终端执行以下命令，仅重置本应用的键鼠事件权限，再打开应用。\n\ntccutil reset PostEvent org.workbench.gamepad";
+    [alert runModal];
 }
 
 - (void)edit {

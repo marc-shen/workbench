@@ -63,6 +63,7 @@ def install(root):
         subprocess.run(['/usr/bin/clang', '-fobjc-arc', '-Wall', '-Wextra', '-O2',
                         '-mmacosx-version-min=12.0', '-framework', 'Cocoa',
                         '-framework', 'GameController', '-framework', 'CoreGraphics',
+                        '-framework', 'ApplicationServices',
                         SOURCE / 'Gamepad.m', '-o', binary], check=True)
         subprocess.run(['/usr/bin/codesign', '--sign', '-', '--force', app], check=True)
         verify(app)

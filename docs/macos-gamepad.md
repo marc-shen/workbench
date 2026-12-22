@@ -16,6 +16,22 @@ Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo
 当前应用即使在后台也会接收输入，快捷键作用于前台窗口。玩游戏前请按 **View + Menu** 暂停，
 也可点菜单栏「暂停遥控」。再次按组合键或点菜单可恢复。应用记住暂停状态。
 
+## 已授权但光标不动
+
+如果系统设置中已打开 **Workbench Gamepad** 的辅助功能，先退出并重新打开应用。
+若仍显示「需要辅助功能权限」或「辅助功能已开启，键鼠事件仍被拒绝」，
+macOS 可能保留了旧版单独请求发送键鼠事件时的拒绝记录。
+可以在终端中仅重置这个应用的 `PostEvent` 记录，保留辅助功能授权和登录启动设置。
+
+```sh
+workbench gamepad stop
+/usr/bin/tccutil reset PostEvent org.workbench.gamepad
+workbench gamepad start
+workbench gamepad status
+```
+
+看到「遥控中」后松开所有按键和扳机，让摇杆回中，再推动摇杆。显示「已暂停」时按 View + Menu 恢复。
+
 ## 默认操作
 
 | 按键 | 操作 |
