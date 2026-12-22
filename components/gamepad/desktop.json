@@ -1,0 +1,19 @@
+{
+  "A": "enter",
+  "B": "escape",
+  "X": "space",
+  "Y": "tab",
+  "LB": "rightclick",
+  "RB": "click",
+  "LT": "scroll-up",
+  "RT": "scroll-down",
+  "Up": "up",
+  "Down": "down",
+  "Left": "left",
+  "Right": "right",
+  "LSB": "rightclick",
+  "RSB": "click",
+  "View": "cmd+[",
+  "Menu": "cmd+space",
+  "Share": "none"
+}

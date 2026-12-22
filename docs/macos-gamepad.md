@@ -61,27 +61,56 @@ workbench gamepad status
 
 | 按键 | 操作 |
 | --- | --- |
-| 左、右摇杆 | 移动鼠标，偏转越大越快 |
-| A 或按下左摇杆 | 鼠标左键，按住并移动可拖拽 |
-| B / X / Y | ⌘[ 后退 / 空格 / 鼠标右键 |
-| LB / RB | 方向键 ← / → |
-| LT / RT | 向上 / 向下滚轮，压得越深越快 |
-| 十字键上下 | 调高 / 调低系统音量 |
-| 十字键左右 | ⌘⇧[ / ⌘⇧]，在支持的应用里切换标签页 |
-| 按下右摇杆 | ⌘W，关闭当前标签页或窗口 |
-| View / Menu 单独松开 | Esc / ⌘空格 |
-| View + Menu | 暂停或恢复，组合键不会额外发送 Esc 和 ⌘空格 |
-| Share 和 Xbox 徽标 | 默认交给系统，缺少 Share 不影响其他按键 |
+| 十字键 | 上、下、左、右方向键 |
+| 左摇杆 | 上下 Page Up / Page Down，左右横向滚动约 0.8 个屏幕宽度。持续推可重复，回中后换方向 |
+| 右摇杆 | 移动指针，偏转越大越快 |
+| LB / RB（L1 / R1） | 向上 / 向下滚动，按住连续滚动 |
+| RT / LT（R2 / L2） | 鼠标左键（按住拖拽）/ 右击一次 |
+| 按下左 / 右摇杆 | 右击 / 左击 |
+| A / B | 回车 / Esc |
+| 按住 X ＋ 十字键 ↑ ↓ ← → | 音量加、音量减、上一曲、下一曲 |
+| 按住 Y ＋ 十字键 ↑ ↓ ← → | 亮度加、亮度减、暂停、继续播放 |
+| View（Select）/ Menu（Start）单独松开 | ⌘Tab 切换应用 / ⌘空格 |
+| View + Menu | 暂停或恢复手柄，不触发单键快捷键 |
+| Share 和 Xbox 徽标 | 默认交给系统 |
+
+X、Y 单按没有动作。先按住功能键，再按方向，松开方向键后可以继续组合。
+亮度调节需要显示器支持系统亮度键。暂停和继续分别调用 macOS 的私有 MediaRemote 接口，
+取决于系统版本和当前播放器支持。横向翻页需要应用支持水平滚动。
+
+已有安装会保留原映射。要从旧程序迁移，先备份自己的映射，使用 `wb gamepad upgrade --rebuild`
+升级原生程序，再复制[新默认映射](../components/gamepad/mapping.json)到 `~/Software/config/gamepad/mapping.json`，
+执行 `wb gamepad check` 和 `wb gamepad restart`。重新编译后可能需要在辅助功能中重新授权。
+
+## Steam Deck 风格桌面布局（兼容已有签名）
+
+[桌面预设](../components/gamepad/desktop.json)参考 [Steam Deck 桌面操作](https://www.deckguy.eu/steam-deck-buttons-in-desktop-mode-how-to-navigate-desktop-mode-in-steam-deck/)，
+适配已有 Xbox 手柄应用。备份当前映射后，将预设内容复制到 `~/Software/config/gamepad/mapping.json`，
+执行 `wb gamepad check` 和 `wb gamepad restart`，无需重新编译。
+
+| 按键 | 操作 |
+| --- | --- |
+| 右摇杆或左摇杆 | 移动指针 |
+| RB 或按下右摇杆 | 左击，按住可拖拽 |
+| LB 或按下左摇杆 | 右击 |
+| LT / RT | 向上 / 向下滚动，随按压深度加速 |
+| 十字键 | 四个方向键 |
+| A / B / X / Y | 回车 / Esc / 空格 / Tab |
+| View / Menu | ⌘[ 后退 / ⌘空格聚焦搜索 |
+| View + Menu | 暂停或恢复 |
+
+该预设兼容旧版扳机连发逻辑，用肩键负责点击，保留扳机滚动。X 发送空格，不调出屏幕键盘。
 
 ## 自定义
 
 菜单栏选「编辑按键映射…」，修改 `~/Software/config/gamepad/mapping.json`，保存后点「重新载入映射」。
-保留[默认文件](../components/gamepad/mapping.json)的所有键名，只修改值。例如将 `"RSB": "cmd+w"`
-改为 `"RSB": "none"` 即可避免误关窗口。摇杆移动、暂停组合键固定。支持以下动作。
+保留[默认文件](../components/gamepad/mapping.json)的按钮键名。`LeftStick` 设为 `pages` 启用翻页，
+设为 `mouse` 或省略此项则双摇杆均移动鼠标。`X` 专用值 `media` 和 `Y` 专用值 `display` 启用对应组合键。
+将功能键设为其他普通动作会关闭该组组合键。暂停组合键固定。
 
 - 鼠标和音量可用 `click`、`rightclick`、`scroll-up`、`scroll-down`、`volume-up`、`volume-down`。
 - 普通键可用 `left`、`right`、`up`、`down`、`pageup`、`pagedown`、`space`、`escape`、`enter`、`tab`、`backspace`、`delete`。
-- 快捷键可用 `cmd+[`、`cmd+]`、`cmd+shift+[`、`cmd+shift+]`、`cmd+space`、`cmd+w`、`cmd+t`、`cmd+f`、`cmd+r`、`cmd+shift+3`。
+- 快捷键可用 `cmd+tab`、`cmd+[`、`cmd+]`、`cmd+shift+[`、`cmd+shift+]`、`cmd+space`、`cmd+w`、`cmd+t`、`cmd+f`、`cmd+r`、`cmd+shift+3`。
 - `none` 关闭这一项映射。系统保留的手柄操作仍可能触发。
 
 如果映射无效，重新载入会停止输出。修正后可先运行 `workbench gamepad check`，再重新载入。

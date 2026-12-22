@@ -22,7 +22,7 @@ static NSDictionary *keys(void) {
         @"backspace": @(kVK_Delete), @"delete": @(kVK_ForwardDelete),
         @"cmd+[": @(kVK_ANSI_LeftBracket), @"cmd+]": @(kVK_ANSI_RightBracket),
         @"cmd+shift+[": @(kVK_ANSI_LeftBracket), @"cmd+shift+]": @(kVK_ANSI_RightBracket),
-        @"cmd+space": @(kVK_Space), @"cmd+w": @(kVK_ANSI_W), @"cmd+t": @(kVK_ANSI_T),
+        @"cmd+tab": @(kVK_Tab), @"cmd+space": @(kVK_Space), @"cmd+w": @(kVK_ANSI_W), @"cmd+t": @(kVK_ANSI_T),
         @"cmd+f": @(kVK_ANSI_F), @"cmd+r": @(kVK_ANSI_R), @"cmd+shift+3": @(kVK_ANSI_3)
     };
     return table;
@@ -31,11 +31,14 @@ static NSDictionary *keys(void) {
 static NSDictionary *readMapping(NSString *path) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSDictionary *map = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if (![map isKindOfClass:NSDictionary.class] || map.count != ButtonCount) return nil;
+    if (![map isKindOfClass:NSDictionary.class]) return nil;
+    if (map.count != ButtonCount + (map[@"LeftStick"] != nil)) return nil;
+    if (map[@"LeftStick"] && ![@[@"pages", @"mouse"] containsObject:map[@"LeftStick"]]) return nil;
     NSArray *special = @[@"click", @"rightclick", @"scroll-up", @"scroll-down",
                          @"volume-up", @"volume-down", @"none"];
     for (int i = 0; i < ButtonCount; i++) {
         NSString *action = map[names[i]];
+        if ((i == X && [action isEqual:@"media"]) || (i == Y && [action isEqual:@"display"])) continue;
         if (![action isKindOfClass:NSString.class] ||
             (!keys()[action] && ![special containsObject:action])) return nil;
     }
@@ -68,26 +71,43 @@ static CGPoint movement(Frame f) {
 @end
 
 @implementation Mapper {
-    double _next[2];
+    double _next[ButtonCount], _nextPage;
+    int _page;
+    NSString *_held[ButtonCount];
 }
 
 - (void)reset {
-    for (int i = 0; i < LT; i++) {
-        if (i != View && i != Menu && (_previous & (1u << i)) && [_mapping[names[i]] isEqual:@"click"])
-            _emit(@"click", NO);
+    for (int i = 0; i < ButtonCount; i++) {
+        if ([_held[i] isEqual:@"click"]) _emit(@"click", NO);
+        _held[i] = nil;
+        _next[i] = 0;
     }
     _previous = 0;
     _ready = NO;
-    _next[0] = _next[1] = 0;
+    _page = 0;
+}
+
+- (void)page:(Frame)frame time:(double)now {
+    double x = fabs(frame.lx), y = fabs(frame.ly);
+    if (fmax(x, y) < 0.35) _page = 0;
+    if (fmax(x, y) < 0.6) return;
+    int direction = y >= x ? (frame.ly > 0 ? Up : Down) : (frame.lx < 0 ? Left : Right);
+    if (_page && (_page != direction || now < _nextPage)) return;
+    NSString *action = (@[@"pageup", @"pagedown", @"page-left", @"page-right"])[direction - Up];
+    _emit(action, YES);
+    _emit(action, NO);
+    _nextPage = now + (_page ? 0.32 : 0.5);
+    _page = direction;
 }
 
 - (void)tick:(Frame)frame time:(double)now {
     unsigned buttons = frame.buttons;
-    CGPoint delta = movement(frame);
+    for (int i = LT; i <= RT; i++) {
+        unsigned bit = 1u << i;
+        if (frame.triggers[i-LT] >= ((_previous & bit) ? 0.18 : 0.25)) buttons |= bit;
+    }
     if (!_ready) {
-        // On reconnect, permission changes or resume, wait for neutral controls.
-        _ready = !buttons && !delta.x && !delta.y &&
-                 frame.triggers[0] < 0.25 && frame.triggers[1] < 0.25;
+        _ready = !buttons && !speed(frame.lx) && !speed(frame.ly) && !speed(frame.rx) && !speed(frame.ry);
         return;
     }
     unsigned pair = (1u << View) | (1u << Menu);
@@ -97,33 +117,47 @@ static CGPoint movement(Frame f) {
         return;
     }
     if (_paused) return;
-    unsigned changed = buttons ^ _previous;
-    _previous = buttons;
-    for (int i = 0; i < LT; i++) {
+    BOOL media = (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
+    BOOL display = (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
+    for (int i = 0; i < ButtonCount; i++) {
         unsigned bit = 1u << i;
-        if (!(changed & bit)) continue;
-        NSString *action = _mapping[names[i]];
         if (pair & bit) {
-            // Delay single View/Menu actions until release to distinguish a chord.
-            if (!(buttons & bit)) {
-                _emit(action, YES);
-                _emit(action, NO);
+            if ((_previous & bit) && !(buttons & bit)) {
+                _emit(_mapping[names[i]], YES);
+                _emit(_mapping[names[i]], NO);
             }
-        } else {
-            _emit(action, (buttons & bit) != 0);
+            continue;
         }
-    }
-    if (delta.x || delta.y) _move(delta);
-    for (int i = 0; i < 2; i++) {
-        float value = frame.triggers[i];
-        if (value < 0.25) {
-            _next[i] = 0;
-        } else if (now >= _next[i]) {
-            NSString *action = _mapping[names[LT+i]];
+        if (!(buttons & bit)) {
+            if (_held[i]) _emit(_held[i], NO);
+            _held[i] = nil;
+            continue;
+        }
+        NSString *action = _mapping[names[i]];
+        if ((i == X && media) || (i == Y && display)) continue;
+        if (i >= Up && i <= Right) {
+            if (media && display) action = @"none";
+            else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
+            else if (display) action = (@[@"brightness-up", @"brightness-down", @"pause", @"play"])[i-Up];
+        }
+        // Latch until release. Lifting a modifier first must not leak an arrow.
+        if (!(_previous & bit)) {
+            _held[i] = action;
+            if (![action isEqual:@"none"]) _emit(action, YES);
+            _next[i] = now + ([action hasPrefix:@"scroll-"] ? 0.2 : 0.4);
+        } else if ([_held[i] isEqual:action] && now >= _next[i] &&
+                   ([action hasPrefix:@"scroll-"] || [action hasPrefix:@"volume-"] ||
+                    [action hasPrefix:@"brightness-"])) {
             _emit(action, YES);
-            _emit(action, NO);
-            _next[i] = now + 0.20 - (value - 0.25) * 0.20;
+            _next[i] = now + (i >= LT ? 0.25 - frame.triggers[i-LT] * 0.20 : 0.10);
         }
     }
+    _previous = buttons;
+    if ([_mapping[@"LeftStick"] isEqual:@"pages"]) {
+        [self page:frame time:now];
+        frame.lx = frame.ly = 0;
+    }
+    CGPoint delta = movement(frame);
+    if (delta.x || delta.y) _move(delta);
 }
 @end

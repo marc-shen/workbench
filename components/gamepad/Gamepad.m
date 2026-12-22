@@ -4,6 +4,7 @@
 #import <IOKit/hidsystem/ev_keymap.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
 #import "Mapping.m"
+#import <dlfcn.h>
 
 static GCController *xbox(void) {
     for (GCController *controller in GCController.controllers)
@@ -49,8 +50,27 @@ static void tap(NSString *action) {
         CGPoint point = cursor();
         post(CGEventCreateMouseEvent(NULL, kCGEventRightMouseDown, point, kCGMouseButtonRight));
         post(CGEventCreateMouseEvent(NULL, kCGEventRightMouseUp, point, kCGMouseButtonRight));
-    } else if ([action hasPrefix:@"volume-"]) {
-        int key = [action isEqual:@"volume-up"] ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN;
+    } else if ([action isEqual:@"page-left"] || [action isEqual:@"page-right"]) {
+        int width = (int)(NSScreen.mainScreen.visibleFrame.size.width * 0.8);
+        post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 0,
+                                          [action isEqual:@"page-left"] ? width : -width));
+    } else if ([action isEqual:@"pause"] || [action isEqual:@"play"]) {
+        // The keyboard play/pause key is a toggle. Send discrete transport commands.
+        static Boolean (*sendCommand)(int, CFDictionaryRef);
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            void *framework = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY);
+            if (framework) sendCommand = dlsym(framework, "MRMediaRemoteSendCommand");
+        });
+        if (sendCommand) sendCommand([action isEqual:@"play"] ? 0 : 1, NULL);
+        else NSLog(@"MediaRemote unavailable: %@", action);
+    } else if ([action hasPrefix:@"volume-"] || [action hasPrefix:@"brightness-"] ||
+               [action isEqual:@"previous"] || [action isEqual:@"next"]) {
+        int key = [action isEqual:@"volume-up"] ? NX_KEYTYPE_SOUND_UP :
+                  [action isEqual:@"volume-down"] ? NX_KEYTYPE_SOUND_DOWN :
+                  [action isEqual:@"brightness-up"] ? NX_KEYTYPE_BRIGHTNESS_UP :
+                  [action isEqual:@"brightness-down"] ? NX_KEYTYPE_BRIGHTNESS_DOWN :
+                  [action isEqual:@"previous"] ? NX_KEYTYPE_PREVIOUS : NX_KEYTYPE_NEXT;
         for (int state = NX_KEYDOWN; state <= NX_KEYUP; state++) {
             NSEvent *event = [NSEvent otherEventWithType:NSEventTypeSystemDefined location:NSZeroPoint
                 modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:NX_SUBTYPE_AUX_CONTROL_BUTTONS
@@ -60,10 +80,17 @@ static void tap(NSString *action) {
     } else if (keys()[action]) {
         CGEventFlags flags = [action hasPrefix:@"cmd+"] ? kCGEventFlagMaskCommand : 0;
         if ([action containsString:@"shift+"]) flags |= kCGEventFlagMaskShift;
+        BOOL switchApp = [action isEqual:@"cmd+tab"];
+        if (switchApp) post(CGEventCreateKeyboardEvent(NULL, kVK_Command, true));
         for (int down = 1; down >= 0; down--) {
             CGEventRef event = CGEventCreateKeyboardEvent(NULL, [keys()[action] unsignedShortValue], down);
             if (event) CGEventSetFlags(event, flags);
             post(event);
+        }
+        if (switchApp) {
+            CGEventRef release = CGEventCreateKeyboardEvent(NULL, kVK_Command, false);
+            if (release) CGEventSetFlags(release, 0);
+            post(release);
         }
     }
 }
@@ -86,7 +113,7 @@ static void tap(NSString *action) {
 
 - (void)emit:(NSString *)action down:(BOOL)down {
     if ([action isEqual:@"click"]) {
-        // A and LSB can be held together. Release only after the last one lifts.
+        // RT and RSB can be held together. Release only after the last one lifts.
         if (down) {
             if (++_clicks > 1) return;
         } else if (!_clicks || --_clicks > 0) {
