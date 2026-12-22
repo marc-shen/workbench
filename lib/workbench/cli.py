@@ -58,6 +58,10 @@ def workflow(components, action, args, repo, root, platform):
                 entries.extend(dict(item, args=[target]) for target in ('core', 'ui', 'subscription'))
             else:
                 entries.append(item)
+        if platform == 'macos':
+            # Tailscale upgrades can replace the utun interface. Build Mihomo's
+            # MagicDNS policy after that change, keeping core/UI before refresh.
+            entries.sort(key=lambda item: item['component'] == 'mihomo')
         entries.extend(item for item in spec['check'] if item['component'] != 'profile'
                        and not (item['component'] == 'emacs' and item.get('args') == ['service']))
     if action == 'install':

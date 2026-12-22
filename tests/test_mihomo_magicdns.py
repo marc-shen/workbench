@@ -98,6 +98,20 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(magic.issues(['tailscale'], False), [])
         self.system.assert_not_called()
 
+    def test_mac_query_retries_only_transient_errors(self):
+        with patch.object(magic.sys, 'platform', 'darwin'), patch.object(magic.time, 'sleep') as sleep:
+            self.api.side_effect = [ConnectionResetError(), self.api.return_value]
+            self.assertEqual(magic.issues(['tailscale'], True), [])
+            sleep.assert_called_once_with(1)
+            self.api.reset_mock()
+            self.api.side_effect = ConnectionRefusedError()
+            self.assertIn('ConnectionRefusedError', magic.issues(['tailscale'], True)[0])
+            self.assertEqual(self.api.call_count, 3)
+            self.api.reset_mock()
+            self.api.side_effect = [OSError(), {'Status': 3}]
+            self.assertIn('不一致', magic.issues(['tailscale'], True)[0])
+            self.assertEqual(self.api.call_count, 2)
+
     def test_dns_on_checks_short_name_even_without_tun(self):
         self.prefs.return_value = {'CorpDNS': True}
         self.system.side_effect = [{self.ip}, {'192.168.1.5'}]

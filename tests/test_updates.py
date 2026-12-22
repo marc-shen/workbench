@@ -169,6 +169,9 @@ class UpdateWorkflowTests(unittest.TestCase):
             self.assertFalse(any(s['action'] in ('apply', 'start', 'offer') or '--rebuild' in s['command'] for s in steps))
             network = host in ('macos', 'steamdeck')
             self.assertEqual('tailscale' in names, network)
+            if host == 'macos':
+                self.assertEqual(names.count('tailscale'), 1)
+                self.assertLess(names.index('tailscale'), names.index('mihomo'))
             self.assertEqual([s['command'][-1] for s in upgrades if s['component']=='mihomo'],
                              ['core', 'ui', 'subscription'] if network else [])
             self.assertEqual('gamepad' in names, host == 'macos')

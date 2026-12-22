@@ -4,6 +4,7 @@ import json
 import re
 import subprocess as sp
 import sys
+import time
 from urllib.parse import urlencode
 
 from mihomo_runtime import API
@@ -111,12 +112,32 @@ def issues(command, tun, *, native_dns=True):
     failures = []
     try:
         query = urlencode({'name': name, 'type': 'A'})
-        reply = API().request('GET', '/dns/query?' + query, timeout=8)
+        api = API()
+        # A macOS Network Extension restart can briefly interrupt forwarding.
+        # Retry transport failures within the same eight-second query budget.
+        deadline = time.monotonic() + 8
+        retries = iter((1, 2) if sys.platform == 'darwin' else ())
+        timeout = 8
+        while True:
+            try:
+                reply = api.request('GET', '/dns/query?' + query, timeout=timeout)
+                break
+            except OSError as exc:
+                delay = next(retries, None)
+                if delay is None or isinstance(exc, TimeoutError) or time.monotonic() + delay >= deadline:
+                    raise
+                time.sleep(delay)
+                timeout = deadline - time.monotonic()
+                if timeout <= 0:
+                    raise
         addresses = {r['data'] for r in reply.get('Answer') or [] if r.get('type') == 1}
         if reply.get('Status') != 0 or addresses != {expected}:
             failures.append('MagicDNS Mihomo 转发结果与 Tailscale IPv4 不一致')
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        failures.append('MagicDNS Mihomo 查询失败，请检查 Tailscale 接口绑定')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        detail = type(exc).__name__
+        if getattr(exc, 'code', None):
+            detail += f' {exc.code}'
+        failures.append(f'MagicDNS Mihomo 查询失败（{detail}），请检查 Tailscale 接口绑定')
     if not failures:
         print('MagicDNS: Mihomo 完整域名 OK')
     if (accept and native_dns) or tun:
