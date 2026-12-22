@@ -212,6 +212,25 @@ int main(int argc, const char **argv) {
         __block CGPoint scroll = {0};
         m.scroll = ^(CGPoint p) { scroll.x += p.x; scroll.y += p.y; };
         Frame x = {.buttons = 1u << X};
+        assert([keys()[@"cmd+c"] intValue] == kVK_ANSI_C && keys()[@"cmd+c"]);
+        assert([keys()[@"cmd+v"] intValue] == kVK_ANSI_V);
+        assert([keys()[@"cmd+w"] intValue] == kVK_ANSI_W);
+        for (NSNumber *button in @[@(LB), @(RB), @(View)]) {
+            Frame mod = {.buttons = 1u << (button.intValue == View ? Y : X)};
+            Frame key = {.buttons = 1u << button.intValue};
+            Frame chord = {.buttons = mod.buttons | key.buttons};
+            for (int liftModFirst = 0; liftModFirst <= 1; liftModFirst++) {
+                [m tick:mod time:10];
+                [m tick:chord time:10.1];
+                [m tick:chord time:11];
+                [m tick:liftModFirst ? key : mod time:11.1];
+                [m tick:idle time:11.2];
+            }
+        }
+        assert(([events isEqual:@[@"cmd+c+", @"cmd+c-", @"cmd+c+", @"cmd+c-",
+            @"cmd+v+", @"cmd+v-", @"cmd+v+", @"cmd+v-",
+            @"cmd+w+", @"cmd+w-", @"cmd+w+", @"cmd+w-"]]));
+        [events removeAllObjects];
         Frame l3 = {.buttons = 1u << LSB};
         Frame toggle = {.buttons = x.buttons | l3.buttons, .rx = 1, .ly = 0.4};
         assert(!m.slowPointer);

@@ -23,6 +23,7 @@ static NSDictionary *keys(void) {
         @"cmd+[": @(kVK_ANSI_LeftBracket), @"cmd+]": @(kVK_ANSI_RightBracket),
         @"cmd+shift+[": @(kVK_ANSI_LeftBracket), @"cmd+shift+]": @(kVK_ANSI_RightBracket),
         @"cmd+tab": @(kVK_Tab), @"cmd+space": @(kVK_Space), @"cmd+w": @(kVK_ANSI_W), @"cmd+t": @(kVK_ANSI_T),
+        @"cmd+c": @(kVK_ANSI_C), @"cmd+v": @(kVK_ANSI_V),
         @"cmd+f": @(kVK_ANSI_F), @"cmd+r": @(kVK_ANSI_R), @"cmd+shift+3": @(kVK_ANSI_3)
     };
     return table;
@@ -245,7 +246,10 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
     }
     // Leave a short window for View + Menu. A tap still switches on release.
     unsigned view = 1u << View, horizontal = (1u << Left) | (1u << Right);
-    BOOL select = !_keyboardVisible && [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
+    BOOL display = !_keyboardVisible && (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
+    // Choose on Select down, fire on release so View + Menu can still cancel it.
+    if (display && (buttons & view) && !(_previous & view)) _held[View] = @"cmd+w";
+    BOOL select = !_held[View] && !_keyboardVisible && [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
     if (select) {
         if (!(_previous & view)) _switchAt = now + 0.12;
         if (!_switching && (now >= _switchAt || (buttons & horizontal))) {
@@ -268,7 +272,6 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         _pointerRest = _scrollRest = CGPointZero;
     }
     if (_speedChord) frame.lx = frame.ly = 0;
-    BOOL display = !_keyboardVisible && (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
     for (int i = 0; i < ButtonCount; i++) {
         unsigned bit = 1u << i;
         if (_keyboardVisible && i == LT) continue;
@@ -284,8 +287,10 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
                     _emit(@"switch-hold", NO);
                     _switching = NO;
                 } else {
-                    _emit(_mapping[names[i]], YES);
-                    _emit(_mapping[names[i]], NO);
+                    NSString *action = _held[i] ?: _mapping[names[i]];
+                    _held[i] = nil;
+                    _emit(action, YES);
+                    _emit(action, NO);
                 }
             }
             continue;
@@ -307,6 +312,8 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
                 [LSB] = @"key-caps", [RT] = @"click", [RSB] = @"click"
             };
             action = typing[i] ?: @"none";
+        } else if (media && (i == LB || i == RB)) {
+            action = i == LB ? @"cmd+c" : @"cmd+v";
         } else if (i >= Up && i <= Right) {
             if (media && display) action = (@[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"])[i-Up];
             else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
