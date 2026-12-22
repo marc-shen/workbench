@@ -28,12 +28,29 @@ def login(root, action):
     application(root).login(action)
 
 
+def set_paused(app, paused):
+    # The already-authorized binary reads Paused at launch. Keep that binary
+    # and change its preference only for an active instance of this prefix.
+    app.verify(app.app)
+    info = plistlib.loads((app.app / 'Contents/Info.plist').read_bytes())
+    if 'WBMenuPath' not in info or subprocess.run([app.binary, '--running']).returncode:
+        raise RuntimeError('请先启动支持 WB 菜单的手柄应用')
+    subprocess.run(['/usr/bin/defaults', 'write', LABEL, 'Paused', '-bool', 'true' if paused else 'false'],
+                   check=True)
+    app.action('restart')
+
+
 def main(root, action, *args):
     rebuild = action == 'upgrade' and args == ('--rebuild',)
     if args and not rebuild:
         raise ValueError('仅支持 wb gamepad upgrade --rebuild')
     app = application(root)
     config = root / 'config/gamepad/mapping.json'
+    if action in ('pause', 'resume'):
+        return set_paused(app, action == 'pause')
+    if action == 'edit':
+        subprocess.run(['/usr/bin/open', '-b', 'com.apple.TextEdit', config], check=True)
+        return
     if action in ('install', 'upgrade'):
         config.parent.mkdir(parents=True, exist_ok=True)
         if not config.exists():

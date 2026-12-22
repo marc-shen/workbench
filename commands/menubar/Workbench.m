@@ -96,6 +96,41 @@ static NSDictionary *gamepadReport(NSString *root) {
     NSString *_gamepadState;
     BOOL _recovering;
     ManagementWindow *_management;
+    NSMenuItem *_padStatus, *_padPause, *_padPermission, *_padEdit, *_padReload, *_padQuit;
+}
+
+- (NSMenu *)gamepadMenu {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"手柄控制"];
+    menu.autoenablesItems = NO;
+    _padStatus = add(menu, @"正在读取…", nil, nil, NULL);
+    _padStatus.enabled = NO;
+    _padPermission = add(menu, @"打开授权菜单…", @"hand.raised", self, @selector(control:));
+    _padPermission.representedObject = @[@"gamepad", @"open"];
+    _padPause = add(menu, @"暂停遥控", @"pause", self, @selector(control:));
+    [menu addItem:NSMenuItem.separatorItem];
+    _padEdit = add(menu, @"编辑按键映射…", @"square.and.pencil", self, @selector(control:));
+    _padEdit.representedObject = @[@"gamepad", @"edit"];
+    _padReload = add(menu, @"重新载入映射", @"arrow.clockwise", self, @selector(control:));
+    _padReload.representedObject = @[@"gamepad", @"restart"];
+    _padReload.toolTip = @"校验映射后重新启动手柄应用";
+    [menu addItem:NSMenuItem.separatorItem];
+    _padQuit = add(menu, @"退出 Workbench Gamepad", @"power", self, @selector(control:));
+    _padQuit.representedObject = @[@"gamepad", @"stop"];
+    return menu;
+}
+
+- (void)renderGamepadMenu:(NSString *)state running:(BOOL)running {
+    _padStatus.title = state;
+    BOOL paused = [state isEqual:@"已暂停"];
+    BOOL ready = paused || [state isEqual:@"遥控中"] || [state isEqual:@"等待 Xbox 手柄"];
+    _padPause.title = paused ? @"恢复遥控  (View + Menu)" : @"暂停遥控  (View + Menu)";
+    _padPause.image = [NSImage imageWithSystemSymbolName:paused ? @"play" : @"pause" accessibilityDescription:nil];
+    _padPause.representedObject = @[@"gamepad", paused ? @"resume" : @"pause"];
+    _padPause.enabled = running && ready;
+    _padPermission.hidden = ready;
+    _padPermission.title = [state isEqual:@"需要辅助功能权限"] ? @"打开授权菜单…" : @"打开手柄应用菜单…";
+    _padPermission.enabled = _padReload.enabled = _padQuit.enabled = running;
+    _padEdit.title = [state isEqual:@"映射文件无效"] ? @"映射无效，点击修正…" : @"编辑按键映射…";
 }
 
 - (void)render {
@@ -114,10 +149,15 @@ static NSDictionary *gamepadReport(NSString *root) {
         BOOL stopped = [@[@"未运行", @"已停止", @"已断开"] containsObject:state];
         BOOL missing = [@[@"未配置", @"未安装"] containsObject:state];
         for (NSMenuItem *entry in row.submenu.itemArray) {
+            if (entry.hasSubmenu) {
+                entry.enabled = !_busy && !missing;
+                [self renderGamepadMenu:state running:entry.enabled && !stopped && _states != nil];
+                continue;
+            }
             NSString *action = [entry.representedObject lastObject];
             if (!action) continue;
             if ([action isEqual:@"open"]) {
-                entry.enabled = !_busy && !missing && (!stopped || ![key isEqual:@"gamepad"]);
+                entry.enabled = !_busy && !missing;
             } else {
                 entry.enabled = !_busy && !missing && ([action isEqual:@"start"] ? stopped : !stopped);
                 if ([@[@"状态未知", @"待登录", @"待批准", @"控制器无响应"] containsObject:state])
@@ -252,6 +292,11 @@ static NSDictionary *gamepadReport(NSString *root) {
     NSArray *symbols = @[@"arrow.up.forward.app", @"play", @"stop", @"arrow.clockwise"];
     NSArray *actions = @[@"open", @"start", @"stop", @"restart"];
     for (int i = 0; i < 4; i++) {
+        if (i == 0 && [key isEqual:@"gamepad"]) {
+            NSMenuItem *controls = add(menu, open, @"gamecontroller", nil, NULL);
+            controls.submenu = [self gamepadMenu];
+            continue;
+        }
         if (i == 1) [menu addItem:NSMenuItem.separatorItem];
         if ([key isEqual:@"crossdesk"] && (i == 1 || i == 2)) continue;
         NSMenuItem *entry = add(menu, titles[i], symbols[i], self, @selector(control:));

@@ -40,17 +40,41 @@ int main(void) {
             NSMutableArray *actions = [NSMutableArray new];
             for (NSMenuItem *item in row.submenu.itemArray) {
                 if (item.isSeparatorItem) continue;
+                if (item.hasSubmenu) {
+                    assert([key isEqual:@"gamepad"] && item.action != @selector(control:) && item.target != controller);
+                    [actions addObject:@"controls"];
+                    continue;
+                }
                 assert([item.representedObject[0] isEqual:key]);
                 assert(item.target == controller);
                 [actions addObject:item.representedObject[1]];
             }
             NSArray *expected = [key isEqual:@"crossdesk"] ? @[@"open", @"restart"] : @[@"open", @"start", @"stop", @"restart"];
+            if ([key isEqual:@"gamepad"]) expected = @[@"controls", @"start", @"stop", @"restart"];
             assert([actions isEqual:expected]);
         }
         NSMenu *vpn = [rows[@"tailscale"] submenu];
         assert(![vpn itemAtIndex:2].enabled && [vpn itemAtIndex:3].enabled);
         NSMenu *pad = [rows[@"gamepad"] submenu];
         assert([pad itemAtIndex:2].enabled && ![pad itemAtIndex:3].enabled);
+        NSMenuItem *parent = [pad itemWithTitle:@"打开手柄控制菜单"];
+        NSMenu *controls = parent.submenu;
+        assert(parent.enabled && controls.supermenu == pad && !controls.autoenablesItems);
+        assert(![controls itemAtIndex:2].enabled);
+        assert([[[controls itemWithTitle:@"编辑按键映射…"] representedObject][1] isEqual:@"edit"]);
+        assert([[[controls itemWithTitle:@"重新载入映射"] representedObject][1] isEqual:@"restart"]);
+        assert([[[controls itemWithTitle:@"退出 Workbench Gamepad"] representedObject][1] isEqual:@"stop"]);
+        for (NSString *state in @[@"等待 Xbox 手柄", @"已暂停", @"遥控中", @"需要辅助功能权限"]) {
+            [controller setValue:state forKey:@"gamepadState"];
+            [controller render];
+            assert(parent.submenu == controls && parent.action != @selector(control:) && parent.target != controller);
+            assert([[controls itemAtIndex:0].title isEqual:state]);
+            BOOL deniedState = [state isEqual:@"需要辅助功能权限"];
+            NSMenuItem *pause = [controls itemAtIndex:2];
+            assert([controls itemAtIndex:1].hidden == !deniedState);
+            assert(pause.enabled == !deniedState && pause.target == controller);
+            assert([pause.representedObject[1] isEqual:[state isEqual:@"已暂停"] ? @"resume" : @"pause"]);
+        }
         assert(![[rows[@"ollama"] submenu] itemAtIndex:4].enabled);
         assert([menu itemWithTitle:@"权限与后台管理…"].action == @selector(showManagement));
         ManagementWindow *window = [ManagementWindow new];

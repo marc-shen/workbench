@@ -70,6 +70,14 @@ class MenuTests(unittest.TestCase):
         with patch('macos_management.probe', return_value=sp.CompletedProcess([], 0, '  state = running\n')):
             self.assertEqual(management.job('test'), '运行中')
 
+    def test_gamepad_submenu_dispatch_is_scoped_to_gamepad(self):
+        for action in ('pause', 'resume', 'edit'):
+            self.assertIn(action, self.components['gamepad']['actions'])
+            self.assertEqual(menubar.command(self.root, 'gamepad', action),
+                             [*menubar.wb(self.root), 'gamepad', action])
+            with self.assertRaises(ValueError):
+                menubar.command(self.root, 'mihomo', action)
+
     def test_permission_recovery_rechecks_state_under_lock(self):
         import gamepad
         app = gamepad.application(self.root)

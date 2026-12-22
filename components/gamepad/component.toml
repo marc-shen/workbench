@@ -30,6 +30,15 @@ description = "重新启动手柄遥控，保留当前映射"
 [actions.open]
 description = "打开手柄控制菜单"
 
+[actions.pause]
+description = "暂停遥控，重新打开运行中的手柄应用以读取暂停状态"
+
+[actions.resume]
+description = "恢复遥控，重新打开运行中的手柄应用以读取暂停状态"
+
+[actions.edit]
+description = "用文本编辑打开手柄按键映射"
+
 [actions.stop]
 description = "退出此安装目录中的手柄应用"
 

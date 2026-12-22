@@ -60,6 +60,29 @@ class GamepadTests(unittest.TestCase):
             gamepad.login(self.root, 'disable')
             self.assertFalse(path.exists())
 
+    def test_menu_pause_reuses_running_app_and_never_starts_a_stopped_app(self):
+        app = gamepad.application(self.root)
+        info = app.app / 'Contents/Info.plist'
+        info.parent.mkdir(parents=True)
+        info.write_bytes(plistlib.dumps({'WBMenuPath': 'test'}))
+        with patch.object(gamepad, 'application', return_value=app), patch.object(app, 'verify'), \
+                patch.object(app, 'action') as action, patch.object(subprocess, 'run') as run:
+            run.return_value.returncode = 1
+            with self.assertRaises(RuntimeError):
+                gamepad.main(self.root, 'pause')
+            action.assert_not_called()
+            run.assert_called_once_with([app.binary, '--running'])
+            run.return_value.returncode = 0
+            for operation, value in [('pause', 'true'), ('resume', 'false')]:
+                gamepad.main(self.root, operation)
+                run.assert_called_with(['/usr/bin/defaults', 'write', gamepad.LABEL, 'Paused', '-bool', value],
+                                       check=True)
+                action.assert_called_once_with('restart')
+                action.reset_mock()
+            gamepad.main(self.root, 'edit')
+            run.assert_called_with(['/usr/bin/open', '-b', 'com.apple.TextEdit',
+                                    self.root / 'config/gamepad/mapping.json'], check=True)
+
     @unittest.skipUnless(sys.platform == 'darwin', 'Apple frameworks')
     def test_synthetic_input(self):
         binary = self.home / 'frames'

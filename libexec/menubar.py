@@ -32,6 +32,8 @@ def wb(root):
 
 
 def command(root, name, action):
+    if name == 'gamepad' and action in ('pause', 'resume', 'edit'):
+        return [*wb(root), name, action]
     if name not in NAMES or action not in (*CONTROLS, 'open', 'enable', 'disable'):
         raise ValueError('不支持的菜单操作')
     return [*wb(root), 'services', action, name]
