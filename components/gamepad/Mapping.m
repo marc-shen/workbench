@@ -152,6 +152,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
 @property BOOL ready;
 @property unsigned previous;
 @property NSDictionary *mapping;
+@property (copy) BOOL (^launchpadVisible)(void);
 @property (copy) void (^emit)(NSString *action, BOOL down);
 @property (copy) void (^scroll)(CGPoint delta);
 @property (copy) void (^move)(CGPoint delta);
@@ -348,6 +349,10 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
             if (media && display) action = (@[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"])[i-Up];
             else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
             else if (display) action = (@[@"brightness-up", @"brightness-down", @"pause", @"play"])[i-Up];
+            // Dock already handles the physical D-pad. Suppress only the matching
+            // synthetic arrow, latching the decision until the button is released.
+            else if (!(_previous & bit) && [action isEqual:names[i].lowercaseString] &&
+                     _launchpadVisible && _launchpadVisible()) continue;
         }
         // Latch until release. Lifting a modifier first must not leak an arrow.
         if (!(_previous & bit)) {

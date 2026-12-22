@@ -207,11 +207,25 @@ int main(int argc, const char **argv) {
         assert(([events isEqual:@[@"rightclick+", @"rightclick-"]]));
         [events removeAllObjects];
 
+        __block BOOL inLaunchpad = YES;
+        __block int checks = 0;
+        m.launchpadVisible = ^BOOL{ checks++; return inLaunchpad; };
+        for (int i = Up; i <= Right; i++) {
+            Frame direction = {.buttons = 1u << i};
+            inLaunchpad = YES;
+            [m tick:direction time:6];
+            inLaunchpad = NO; // Closing while held must not leak a keypress.
+            [m tick:direction time:6.6];
+            [m tick:idle time:6.7];
+            assert(!events.count);
+        }
+        assert(checks == 4);
         NSArray *plain = @[@"up", @"down", @"left", @"right"];
         NSArray *media = @[@"volume-up", @"volume-down", @"previous", @"next"];
         NSArray *display = @[@"brightness-up", @"brightness-down", @"pause", @"play"];
         NSArray *browser = @[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"];
         for (int layer = 0; layer < 4; layer++) {
+            inLaunchpad = layer != 0;
             unsigned modifier = (layer & 1 ? 1u << X : 0) | (layer & 2 ? 1u << Y : 0);
             for (int i = Up; i <= Right; i++) {
                 NSString *action = (@[plain, media, display, browser])[layer][i-Up];
@@ -229,6 +243,8 @@ int main(int argc, const char **argv) {
                 [events removeAllObjects];
             }
         }
+        assert(checks == 8); // Modifier combinations do not query Dock.
+        m.launchpadVisible = nil;
         for (NSNumber *button in @[@(A), @(B), @(View), @(LB), @(RB)]) {
             Frame pressed = {.buttons = 1u << button.intValue};
             [m tick:pressed time:10];

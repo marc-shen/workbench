@@ -70,6 +70,23 @@ static id axValue(id element, CFStringRef attribute) {
     return CFBridgingRelease(value);
 }
 
+// Launchpad belongs to Dock, not the frontmost app. Check its grid only on
+// direction presses, including when Launchpad was opened without the controller.
+static BOOL launchpadVisible(void) {
+    NSRunningApplication *dock = [NSRunningApplication
+        runningApplicationsWithBundleIdentifier:@"com.apple.dock"].firstObject;
+    if (!dock) return NO;
+    id agent = CFBridgingRelease(AXUIElementCreateApplication(dock.processIdentifier));
+    if (!agent) return NO;
+    AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)agent, 0.05);
+    for (id group in axValue(agent, kAXChildrenAttribute)) {
+        if (![axValue(group, kAXRoleAttribute) isEqual:@"AXGroup"]) continue;
+        for (id child in axValue(group, kAXChildrenAttribute))
+            if ([axValue(child, kAXRoleAttribute) isEqual:@"AXGrid"]) return YES;
+    }
+    return NO;
+}
+
 #import "Keyboard.m"
 
 // Use the system Input menu's Show/Hide Keyboard Viewer command. AXPress on a
@@ -453,6 +470,7 @@ static void tap(NSString *action) {
     _mapper.slowPointer = [NSUserDefaults.standardUserDefaults boolForKey:@"SlowPointer"];
     _mapper.paused = [NSUserDefaults.standardUserDefaults boolForKey:@"Paused"];
     __weak GamepadApp *weakSelf = self;
+    _mapper.launchpadVisible = ^BOOL{ return launchpadVisible(); };
     _mapper.emit = ^(NSString *action, BOOL down) { [weakSelf emit:action down:down]; };
     _mapper.scroll = ^(CGPoint delta) {
         [weakSelf interruptClicks];
