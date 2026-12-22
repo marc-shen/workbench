@@ -253,6 +253,10 @@ static void tap(NSString *action) {
     _mapper.paused = [NSUserDefaults.standardUserDefaults boolForKey:@"Paused"];
     __weak GamepadApp *weakSelf = self;
     _mapper.emit = ^(NSString *action, BOOL down) { [weakSelf emit:action down:down]; };
+    _mapper.scroll = ^(CGPoint delta) {
+        post(CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2,
+                                           (int32_t)delta.y, (int32_t)delta.x));
+    };
     _mapper.move = ^(CGPoint delta) { [weakSelf move:delta]; };
 
     _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];

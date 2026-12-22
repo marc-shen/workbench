@@ -62,9 +62,9 @@ workbench gamepad status
 | 按键 | 操作 |
 | --- | --- |
 | 十字键 | 上、下、左、右方向键 |
-| 左摇杆 | 上下 Page Up / Page Down，左右横向滚动约 0.8 个屏幕宽度。持续推可重复，回中后换方向 |
-| 右摇杆 | 移动指针，偏转越大越快 |
-| LB / RB（L1 / R1） | 向上 / 向下滚动，按住连续滚动 |
+| 左摇杆 | 全向滚动，支持上下、左右和斜向，轻推慢滚，推到底快速滚动 |
+| 右摇杆 | 全向移动指针，轻推微调，偏转越大越快 |
+| LB / RB（L1 / R1） | 向上 / 向下翻页（Page Up / Page Down），每按一次翻一页 |
 | RT / LT（R2 / L2） | 鼠标左键（按住拖拽）/ 右击一次 |
 | 按下左 / 右摇杆 | 右击 / 左击 |
 | A / B | 回车 / Esc |
@@ -76,7 +76,7 @@ workbench gamepad status
 
 X、Y 单按没有动作。先按住功能键，再按方向，松开方向键后可以继续组合。
 亮度调节需要显示器支持系统亮度键。暂停和继续分别调用 macOS 的私有 MediaRemote 接口，
-取决于系统版本和当前播放器支持。横向翻页需要应用支持水平滚动。
+取决于系统版本和当前播放器支持。横向滚动需要应用有可横向滚动的内容。两个摇杆可同时使用，各自按偏转角度和幅度连续响应。
 
 已有安装会保留原映射。要从旧程序迁移，先备份自己的映射，使用 `wb gamepad upgrade --rebuild`
 升级原生程序，再复制[新默认映射](../components/gamepad/mapping.json)到 `~/Software/config/gamepad/mapping.json`，
@@ -104,7 +104,7 @@ X、Y 单按没有动作。先按住功能键，再按方向，松开方向键�
 ## 自定义
 
 菜单栏选「编辑按键映射…」，修改 `~/Software/config/gamepad/mapping.json`，保存后点「重新载入映射」。
-保留[默认文件](../components/gamepad/mapping.json)的按钮键名。`LeftStick` 设为 `pages` 启用翻页，
+保留[默认文件](../components/gamepad/mapping.json)的按钮键名。`LeftStick` 默认设为 `scroll` 启用全向滚动，设为 `pages` 恢复旧版四向翻页，
 设为 `mouse` 或省略此项则双摇杆均移动鼠标。`X` 专用值 `media` 和 `Y` 专用值 `display` 启用对应组合键。
 将功能键设为其他普通动作会关闭该组组合键。暂停组合键固定。
 

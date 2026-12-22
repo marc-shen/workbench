@@ -78,9 +78,42 @@ int main(int argc, const char **argv) {
             [m tick:idle time:11];
         }
         assert(([events isEqual:@[@"enter+", @"enter-", @"escape+", @"escape-", @"cmd+tab+", @"cmd+tab-",
-            @"scroll-up+", @"scroll-up+", @"scroll-up-", @"scroll-down+", @"scroll-down+", @"scroll-down-"]]));
+            @"pageup+", @"pageup-", @"pagedown+", @"pagedown-"]]));
         [events removeAllObjects];
+        __block CGPoint scroll = {0};
+        m.scroll = ^(CGPoint p) { scroll.x += p.x; scroll.y += p.y; };
         Frame axes[] = {{.ly=1}, {.ly=-1}, {.lx=-1}, {.lx=1}};
+        for (int i = 0; i < 4; i++) {
+            scroll = CGPointZero;
+            [m tick:axes[i] time:11];
+            assert(scroll.x == -24 * axes[i].lx && scroll.y == 24 * axes[i].ly);
+            [m tick:idle time:11.1];
+        }
+        assert(!events.count && !delta.x && !delta.y);
+        scroll = CGPointZero;
+        [m tick:(Frame){.lx=0.8, .ly=0.6, .rx=0.6, .ry=0.8} time:11.2];
+        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 7 && delta.y == -10);
+        [m tick:idle time:11.3];
+        // Even at shallow angles, both components survive over time.
+        for (int degrees = 0; degrees < 360; degrees++) {
+            double angle = degrees * M_PI / 180;
+            CGPoint rest = {0}, total = {0};
+            for (int i = 0; i < 60; i++) {
+                CGPoint step = stick(cos(angle), sin(angle), 12, &rest);
+                total.x += step.x;
+                total.y += step.y;
+            }
+            assert(hypot(total.x - 720*cos(angle), total.y - 720*sin(angle)) < 0.72);
+        }
+        CGPoint rest = {0};
+        double slow = 0;
+        for (int i = 0; i < 60; i++) slow += stick(0.2, 0, 12, &rest).x;
+        assert(slow > 0 && slow < 15);
+        assert(stick(0.1, 0.1, 12, &rest).x == 0 && !rest.x && !rest.y);
+        NSMutableDictionary *pages = [m.mapping mutableCopy];
+        pages[@"LeftStick"] = @"pages";
+        m.mapping = pages;
+        delta = CGPointZero;
         for (int i = 0; i < 4; i++) {
             [m tick:axes[i] time:12];
             [m tick:axes[i] time:12.1];
@@ -91,7 +124,7 @@ int main(int argc, const char **argv) {
         assert(delta.x == 0 && delta.y == 0);
         [events removeAllObjects];
         [m tick:(Frame){.rx=-1, .ry=0.5, .triggers={0,1}} time:14];
-        assert(delta.x < -11 && delta.y < 0 && delta.y > -5);
+        assert(delta.x == -11 && delta.y == -5);
         [m tick:pair time:15];
         assert(([events isEqual:@[@"click+", @"click-"]]));
         NSString *legacy = [[[NSString stringWithUTF8String:argv[1]] stringByDeletingLastPathComponent]

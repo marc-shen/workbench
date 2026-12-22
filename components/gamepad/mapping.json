@@ -3,8 +3,8 @@
   "B": "escape",
   "X": "media",
   "Y": "display",
-  "LB": "scroll-up",
-  "RB": "scroll-down",
+  "LB": "pageup",
+  "RB": "pagedown",
   "LT": "rightclick",
   "RT": "click",
   "Up": "up",
@@ -16,5 +16,5 @@
   "View": "cmd+tab",
   "Menu": "cmd+space",
   "Share": "none",
-  "LeftStick": "pages"
+  "LeftStick": "scroll"
 }

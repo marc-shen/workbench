@@ -33,7 +33,7 @@ static NSDictionary *readMapping(NSString *path) {
     NSDictionary *map = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     if (![map isKindOfClass:NSDictionary.class]) return nil;
     if (map.count != ButtonCount + (map[@"LeftStick"] != nil)) return nil;
-    if (map[@"LeftStick"] && ![@[@"pages", @"mouse"] containsObject:map[@"LeftStick"]]) return nil;
+    if (map[@"LeftStick"] && ![@[@"pages", @"mouse", @"scroll"] containsObject:map[@"LeftStick"]]) return nil;
     NSArray *special = @[@"click", @"rightclick", @"scroll-up", @"scroll-down",
                          @"volume-up", @"volume-down", @"none"];
     for (int i = 0; i < ButtonCount; i++) {
@@ -50,15 +50,21 @@ typedef struct {
     float lx, ly, rx, ry, triggers[2];
 } Frame;
 
-static double speed(double value) {
-    double v = fmax(0, (fabs(value) - 0.18) / 0.82);
-    return copysign(12 * v * v, value);
-}
-
-static CGPoint movement(Frame f) {
-    // Choose one whole stick so noise on the other axis cannot cancel movement.
-    BOOL right = hypot(f.rx, f.ry) > hypot(f.lx, f.ly);
-    return CGPointMake(speed(right ? f.rx : f.lx), -speed(right ? f.ry : f.ly));
+// Apply the dead zone and response curve to the radius, keeping the input angle.
+static const double deadZone = 0.15;
+static CGPoint stick(double x, double y, double maximum, CGPoint *remainder) {
+    double radius = hypot(x, y);
+    if (radius <= deadZone) {
+        *remainder = CGPointZero;
+        return CGPointZero;
+    }
+    double v = (fmin(radius, 1) - deadZone) / (1 - deadZone);
+    double scale = maximum * v * (0.15 + 0.85 * v) / radius;
+    // Carry subpixel motion forward even when the OS rounds cursor positions.
+    double dx = remainder->x + x * scale, dy = remainder->y + y * scale;
+    CGPoint delta = CGPointMake(round(dx), round(dy));
+    *remainder = CGPointMake(dx - delta.x, dy - delta.y);
+    return delta;
 }
 
 @interface Mapper : NSObject
@@ -67,12 +73,14 @@ static CGPoint movement(Frame f) {
 @property unsigned previous;
 @property NSDictionary *mapping;
 @property (copy) void (^emit)(NSString *action, BOOL down);
+@property (copy) void (^scroll)(CGPoint delta);
 @property (copy) void (^move)(CGPoint delta);
 @end
 
 @implementation Mapper {
     double _next[ButtonCount], _nextPage;
     int _page;
+    CGPoint _pointerRest, _scrollRest;
     NSString *_held[ButtonCount];
 }
 
@@ -85,6 +93,7 @@ static CGPoint movement(Frame f) {
     _previous = 0;
     _ready = NO;
     _page = 0;
+    _pointerRest = _scrollRest = CGPointZero;
 }
 
 - (void)page:(Frame)frame time:(double)now {
@@ -107,7 +116,7 @@ static CGPoint movement(Frame f) {
         if (frame.triggers[i-LT] >= ((_previous & bit) ? 0.18 : 0.25)) buttons |= bit;
     }
     if (!_ready) {
-        _ready = !buttons && !speed(frame.lx) && !speed(frame.ly) && !speed(frame.rx) && !speed(frame.ry);
+        _ready = !buttons && hypot(frame.lx, frame.ly) <= deadZone && hypot(frame.rx, frame.ry) <= deadZone;
         return;
     }
     unsigned pair = (1u << View) | (1u << Menu);
@@ -155,9 +164,16 @@ static CGPoint movement(Frame f) {
     _previous = buttons;
     if ([_mapping[@"LeftStick"] isEqual:@"pages"]) {
         [self page:frame time:now];
-        frame.lx = frame.ly = 0;
+    } else if ([_mapping[@"LeftStick"] isEqual:@"scroll"]) {
+        // CoreGraphics scroll axes are positive toward the left and up.
+        CGPoint scroll = stick(-frame.lx, frame.ly, 24, &_scrollRest);
+        if (scroll.x || scroll.y) _scroll(scroll);
+    } else if (hypot(frame.lx, frame.ly) > hypot(frame.rx, frame.ry)) {
+        // Existing dual-pointer mappings use the stronger stick.
+        frame.rx = frame.lx;
+        frame.ry = frame.ly;
     }
-    CGPoint delta = movement(frame);
+    CGPoint delta = stick(frame.rx, -frame.ry, 12, &_pointerRest);
     if (delta.x || delta.y) _move(delta);
 }
 @end
