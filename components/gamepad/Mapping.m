@@ -22,7 +22,7 @@ static NSDictionary *keys(void) {
         @"backspace": @(kVK_Delete), @"delete": @(kVK_ForwardDelete),
         @"cmd+[": @(kVK_ANSI_LeftBracket), @"cmd+]": @(kVK_ANSI_RightBracket),
         @"cmd+shift+[": @(kVK_ANSI_LeftBracket), @"cmd+shift+]": @(kVK_ANSI_RightBracket),
-        @"cmd+tab": @(kVK_Tab), @"cmd+space": @(kVK_Space), @"cmd+w": @(kVK_ANSI_W), @"cmd+t": @(kVK_ANSI_T),
+        @"cmd+tab": @(kVK_Tab), @"cmd+space": @(kVK_Space), @"cmd+w": @(kVK_ANSI_W), @"cmd+q": @(kVK_ANSI_Q), @"cmd+t": @(kVK_ANSI_T),
         @"cmd+c": @(kVK_ANSI_C), @"cmd+v": @(kVK_ANSI_V),
         @"cmd+f": @(kVK_ANSI_F), @"cmd+r": @(kVK_ANSI_R), @"cmd+shift+3": @(kVK_ANSI_3)
     };
@@ -279,8 +279,23 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
     unsigned view = 1u << View, horizontal = (1u << Left) | (1u << Right);
     BOOL media = !_keyboardVisible && (buttons & (1u << X)) && [_mapping[@"X"] isEqual:@"media"];
     BOOL display = !_keyboardVisible && (buttons & (1u << Y)) && [_mapping[@"Y"] isEqual:@"display"];
-    // Choose on Select down, fire on release so View + Menu can still cancel it.
-    if (media && (buttons & view) && !(_previous & view)) _held[View] = @"cmd+w";
+    // Reserve Select until release even if the quit chord is cancelled or has fired.
+    if ((buttons & view) && !(_previous & view)) {
+        if (media) _held[View] = @"cmd+w";
+        else if (display) {
+            _held[View] = @"none";
+            _next[View] = now + 1.0;
+        }
+    }
+    if (_next[View] > 0) {
+        if (!display || !(buttons & view) || media) {
+            _next[View] = 0;
+        } else if (now >= _next[View]) {
+            _next[View] = 0;
+            _emit(@"cmd+q", YES);
+            _emit(@"cmd+q", NO);
+        }
+    }
     BOOL select = !_held[View] && !_keyboardVisible && [_mapping[@"View"] isEqual:@"cmd+tab"] && (buttons & view);
     if (select) {
         if (!(_previous & view)) _switchAt = now + 0.12;
@@ -320,6 +335,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
                 } else {
                     NSString *action = _held[i] ?: _mapping[names[i]];
                     _held[i] = nil;
+                    if ([action isEqual:@"none"]) continue;
                     _emit(action, YES);
                     _emit(action, NO);
                 }

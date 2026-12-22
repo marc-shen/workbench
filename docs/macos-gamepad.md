@@ -71,6 +71,7 @@ workbench gamepad status
 | A / B | 回车 / Esc |
 | 按住 X，点按 L1 / R1 | 复制（⌘C）/ 粘贴（⌘V） |
 | 按住 X，点按 Select | 松开 Select 时关闭当前标签页（⌘W），部分应用会关闭窗口 |
+| 按住 Y，再按住 Select 满 1 秒 | 退出当前应用（⌘Q），只触发一次，提前松开任一键取消 |
 | 按住 X ＋ 十字键 ↑ ↓ ← → | 音量加、音量减、上一曲、下一曲 |
 | 按住 Y ＋ 十字键 ↑ ↓ ← → | 亮度加、亮度减、暂停、继续播放 |
 | 按住 X ＋ Y ＋ 十字键 ↑ / ↓ | 上一个 / 下一个标签页（⌘⇧[ / ⌘⇧]） |
@@ -166,7 +167,7 @@ X + Start 通过 macOS 菜单栏的输入法菜单切换虚拟键盘，沿用手
 
 - 鼠标和音量可用 `click`、`rightclick`、`scroll-up`、`scroll-down`、`volume-up`、`volume-down`。
 - 普通键可用 `left`、`right`、`up`、`down`、`pageup`、`pagedown`、`space`、`escape`、`enter`、`tab`、`backspace`、`delete`。
-- 快捷键可用 `cmd+tab`、`cmd+[`、`cmd+]`、`cmd+shift+[`、`cmd+shift+]`、`cmd+space`、`cmd+w`、`cmd+c`、`cmd+v`、`cmd+t`、`cmd+f`、`cmd+r`、`cmd+shift+3`。
+- 快捷键可用 `cmd+tab`、`cmd+[`、`cmd+]`、`cmd+shift+[`、`cmd+shift+]`、`cmd+space`、`cmd+w`、`cmd+q`、`cmd+c`、`cmd+v`、`cmd+t`、`cmd+f`、`cmd+r`、`cmd+shift+3`。
 - `none` 关闭这一项映射。系统保留的手柄操作仍可能触发。
 
 如果映射无效，重新载入会停止输出。修正后可先运行 `workbench gamepad check`，再重新载入。

@@ -39,17 +39,22 @@ int main(int argc, char **argv) {
         GamepadApp *app = [GamepadApp new];
         mapper.emit = ^(NSString *action, BOOL down) { [app emit:action down:down]; };
         CGEventFlags cmd = kCGEventFlagMaskCommand;
-        for (int physical = 0; physical <= 1; physical++) {
+        for (int scenario = 0; scenario < 4; scenario++) {
+            BOOL physical = scenario % 2;
+            int modifier = scenario < 2 ? X : Y;
+            CGKeyCode key = modifier == X ? kVK_ANSI_W : kVK_ANSI_Q;
             mockHardware = physical ? cmd : 0;
             [mapper tick:(Frame){0} time:0];
-            [mapper tick:(Frame){.buttons=(1u << X) | (1u << View)} time:1];
+            Frame chord = {.buttons=(1u << modifier) | (1u << View)};
+            [mapper tick:chord time:1];
+            if (modifier == Y) [mapper tick:chord time:2];
             // Release the chord and pull R2 on the very same frame.
-            [mapper tick:(Frame){.triggers={0,1}} time:1.1];
-            [mapper tick:(Frame){0} time:1.2];
+            [mapper tick:(Frame){.triggers={0,1}} time:2.01];
+            [mapper tick:(Frame){0} time:2.1];
             int i = 0;
             if (!physical) check(i++, kCGEventFlagsChanged, kVK_Command, cmd);
-            check(i++, kCGEventKeyDown, kVK_ANSI_W, cmd);
-            check(i++, kCGEventKeyUp, kVK_ANSI_W, cmd);
+            check(i++, kCGEventKeyDown, key, cmd);
+            check(i++, kCGEventKeyUp, key, cmd);
             if (!physical) check(i++, kCGEventFlagsChanged, kVK_Command, 0);
             check(i++, kCGEventLeftMouseDown, 0, mockHardware);
             check(i++, kCGEventLeftMouseUp, 0, mockHardware);

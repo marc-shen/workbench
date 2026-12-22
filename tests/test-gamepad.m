@@ -276,8 +276,26 @@ int main(int argc, const char **argv) {
             @"cmd+v+", @"cmd+v-", @"cmd+v+", @"cmd+v-",
             @"cmd+w+", @"cmd+w-", @"cmd+w+", @"cmd+w-"]]));
         [events removeAllObjects];
-        [m tick:(Frame){.buttons = (1u << Y) | (1u << View)} time:12];
-        [m tick:idle time:12.05];
+        Frame quitChord = {.buttons = (1u << Y) | (1u << View)};
+        for (int releaseY = 0; releaseY <= 1; releaseY++) {
+            [m tick:quitChord time:10];
+            [m tick:quitChord time:10.99];
+            [m tick:releaseY ? view : (Frame){.buttons=1u << Y} time:10.995];
+            [m tick:idle time:11.1];
+            assert(!events.count);
+        }
+        [m tick:quitChord time:12];
+        [m tick:quitChord time:12.99];
+        assert(!events.count);
+        [m tick:quitChord time:13];
+        assert(([events isEqual:@[@"cmd+q+", @"cmd+q-"]]));
+        [m tick:quitChord time:14];
+        [m tick:idle time:14.1];
+        assert(events.count == 2);
+        [events removeAllObjects];
+        [m tick:view time:15];
+        [m tick:quitChord time:15.03];
+        [m tick:idle time:15.07];
         assert(([events isEqual:@[@"cmd+tab+", @"cmd+tab-"]]));
         [events removeAllObjects];
         Frame l3 = {.buttons = 1u << LSB};
