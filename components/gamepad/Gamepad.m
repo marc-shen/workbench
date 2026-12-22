@@ -31,6 +31,17 @@ static Frame sample(GCXboxGamepad *g) {
 
 static void post(CGEventRef event) {
     if (!event) return;
+    // A click can be created before the session processes our Command-up.
+    // Only a physical Command key should turn a controller click into Cmd-click.
+    CGEventType type = CGEventGetType(event);
+    if (type >= kCGEventLeftMouseDown && type <= kCGEventRightMouseDragged) {
+        CGEventFlags mask = kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK | NX_DEVICERCMDKEYMASK;
+        CGEventFlags flags = CGEventGetFlags(event);
+        if (flags & mask) {
+            CGEventFlags hardware = CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState);
+            CGEventSetFlags(event, (flags & ~mask) | (hardware & mask));
+        }
+    }
     CGEventPost(kCGSessionEventTap, event);
     CFRelease(event);
 }
@@ -129,10 +140,14 @@ static void tap(NSString *action) {
     } else if (keys()[action]) {
         CGEventFlags flags = [action hasPrefix:@"cmd+"] ? kCGEventFlagMaskCommand : 0;
         if ([action containsString:@"shift+"]) flags |= kCGEventFlagMaskShift;
-        BOOL switchApp = [action isEqual:@"cmd+tab"];
-        if (switchApp) keyEvent(kVK_Command, YES, kCGEventFlagMaskCommand);
+        // Balance one-shot shortcuts. Held app switching has its own release path.
+        CGEventFlags hardware = flags ? CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) : 0;
+        CGEventFlags owned = flags & ~hardware;
+        if (owned & kCGEventFlagMaskCommand) keyEvent(kVK_Command, YES, kCGEventFlagMaskCommand);
+        if (owned & kCGEventFlagMaskShift) keyEvent(kVK_Shift, YES, flags);
         tapKey([keys()[action] unsignedShortValue], flags);
-        if (switchApp) keyEvent(kVK_Command, NO, 0);
+        if (owned & kCGEventFlagMaskShift) keyEvent(kVK_Shift, NO, flags & ~kCGEventFlagMaskShift);
+        if (owned & kCGEventFlagMaskCommand) keyEvent(kVK_Command, NO, hardware);
     }
 }
 

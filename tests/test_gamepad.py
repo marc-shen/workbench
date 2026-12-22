@@ -84,6 +84,14 @@ class GamepadTests(unittest.TestCase):
                                     self.root / 'config/gamepad/mapping.json'], check=True)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Apple frameworks')
+    def test_shortcut_mouse_events(self):
+        binary = self.home / 'events'
+        subprocess.run(['/usr/bin/clang', '-fobjc-arc', '-framework', 'Cocoa',
+                        '-framework', 'Carbon', '-framework', 'GameController',
+                        REPO / 'tests/test-gamepad-events.m', '-o', binary], check=True)
+        subprocess.run([binary, gamepad.SOURCE / 'mapping.json'], check=True)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'Apple frameworks')
     def test_synthetic_input(self):
         binary = self.home / 'frames'
         subprocess.run(['/usr/bin/clang', '-fobjc-arc', '-Wall', '-Wextra', '-Werror',
