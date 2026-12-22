@@ -177,10 +177,8 @@ def apply(root, host):
     path = service_path(host)
     path.parent.mkdir(parents=True, exist_ok=True)
     if host == 'macos':
-        path.write_bytes(plistlib.dumps(dict(Label=LABEL,
-            ProgramArguments=[str(binary(root)), 'serve'], RunAtLoad=True, KeepAlive=True,
-            StandardOutPath=str(root / 'logs/ollama.log'),
-            StandardErrorPath=str(root / 'logs/ollama.log'))))
+        import macos_agents
+        path.write_bytes(plistlib.dumps(macos_agents.deployment(root, 'ollama', path)))
     else:
         path.write_text('[Unit]\nDescription=Workbench Ollama\nAfter=network.target\n\n'
                         '[Service]\nExecStart=' + systemd_quote(binary(root)) + ' serve\n'
@@ -283,6 +281,7 @@ def service(root, host, action):
         if sp.run(['launchctl', 'print', target], capture_output=True).returncode == 0:
             run(['launchctl', 'bootout', target])
         run(['launchctl', 'bootstrap', domain, service_path(host)])
+        run(['launchctl', 'kickstart', target])
     else:
         run(['systemctl', '--user', 'enable', UNIT])
         run(['systemctl', '--user', 'restart', UNIT])

@@ -32,13 +32,14 @@ class MacTeXTests(unittest.TestCase):
         output_patch.start()
         self.addCleanup(output_patch.stop)
 
-    def test_offer_is_last_after_all_checks_and_absent_from_check_update_and_base(self):
+    def test_offer_is_after_all_checks_and_absent_from_check_update_and_base(self):
         components = discover(REPO, self.root)
         steps = workflow(components, 'install', [], REPO, self.root, 'macos')
         self.assertEqual([(s['component'], s['action']) for s in steps if s['component'] == 'texlive'],
                          [('texlive', 'offer')])
-        self.assertEqual((steps[-1]['component'], steps[-1]['action']), ('texlive', 'offer'))
-        self.assertTrue(any(s['action'] == 'check' for s in steps[:-1]))
+        self.assertEqual([(s['component'], s['action']) for s in steps[-2:]],
+                         [('texlive', 'offer'), ('permissions', 'offer')])
+        self.assertTrue(any(s['action'] == 'check' for s in steps[:-2]))
         self.assertNotIn('mactex', [name for _, name, _ in entries(REPO / 'platforms/macos/Brewfile')])
         for action, profile in [('check', []), ('upgrade', []), ('install', ['base'])]:
             planned = workflow(components, action, profile, REPO, self.root, 'macos')

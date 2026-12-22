@@ -136,14 +136,14 @@ Environment Modules 的 `module load/list/unload` 保持原有含义。
 
 ## macOS 的 WB 菜单栏
 
-点击屏幕顶部的 **WB** 查看 Tailscale、Mihomo、Xbox 手柄、Emacs 和 Ollama 的状态。
+点击屏幕顶部的 **WB** 查看 Tailscale、Mihomo、Xbox 手柄、Emacs、CrossDesk 和 Ollama 的状态。
 展开子菜单可打开对应应用或面板，以及启动、停止和重启服务。网络模式和节点仍在原客户端里设置。
 菜单打开时异步刷新，每分钟自动检查一次。退出菜单栏会保留各服务的运行状态。
 
 ```sh
 workbench menubar install   # macOS 完整安装已包含
 workbench menubar start     # 打开 WB
-workbench menubar status    # 在终端查看菜单栏及五项服务
+workbench menubar status    # 在终端查看菜单栏及六项服务
 workbench menubar enable    # 可选，从下次登录时自动打开
 workbench menubar disable   # 取消登录启动
 workbench menubar restart   # 更新菜单栏后重新打开
@@ -154,6 +154,39 @@ workbench menubar stop      # 仅退出 WB
 Mihomo 和服务器版 Tailscale 的启停会打开终端运行对应命令，按原流程验证管理员权限。
 打开 Mihomo 面板、查看状态和管理普通用户服务均无需给 WB 授予辅助功能权限。
 Emacs 的停止和重启会关闭窗口，请先保存文件。Ollama 入口打开本机 API 地址。
+
+### 权限与后台管理
+
+首次在本机终端完成 macOS 整机安装后，WB 会打开一次设置窗口。也可随时在 **WB → 权限与后台管理…** 中打开。
+已安装旧版菜单栏的用户先运行 `wb menubar upgrade` 和 `wb menubar restart`。SSH、非交互安装和整机升级不会自动弹窗。
+
+1. 如果需要手柄控制，在窗口中点「启动并检测」。未授权时点「打开手柄菜单」，选择「授权辅助功能…」，只给 **Workbench Gamepad** 开启辅助功能。已经可发送键鼠事件时这一步会自动跳过。
+2. 选择下次登录启动的程序。开关分别控制 WB 菜单栏、手柄、Emacs 和 Ollama，立即保存，保留当前运行状态。
+3. 点「重新检测」复核状态，或稍后继续。授权以手柄应用实时报告为准。首次设置记录只用于避免重复弹窗，WB 不保存密码，也不代第三方应用申请隐私权限。
+
+```sh
+wb permissions setup             # 打开设置向导
+wb permissions status            # 查看权限、系统服务安装情况和操作提示
+wb permissions check --json      # 自动化复查，0 通过，2 待确认
+wb services list                 # 查看各服务、自启配置和定时任务
+wb services status mihomo        # 查看内核和三项后台任务
+wb services status --json        # 读取结构化状态
+wb services enable menubar       # 设置下次登录启动
+wb services disable gamepad      # 取消手柄自启
+wb services open emacs           # 打开 Emacs Client
+wb services start ollama         # 启动用户服务
+wb services stop gamepad         # 退出手柄程序
+wb services restart mihomo --plan  # 只预览管理操作
+```
+
+菜单和命令行共用状态检测及操作入口。服务名可用 `menubar`、`gamepad`、`emacs`、`ollama`、`mihomo`、`tailscale` 和 `crossdesk`。
+各操作支持的目标见 `wb services <操作> --help`。CrossDesk 只提供打开和空闲重启。网络模式仍由原客户端管理。
+Mihomo 内核的启停保留管理员验证，用户级维护任务继续按原计划运行。
+登录开关反映 WB 的启动配置，仍受系统「登录项与扩展」设置约束。关闭 Emacs 或 Ollama 自启后，下次加载时按需启动，进程退出后不自动拉起。
+安装在其他目录或自定义的启动配置会标记为「其他配置」，开关不可用。
+
+只读查询不启动服务、不触发授权。已安装但未运行的手柄会显示「尚未检测」。需要手柄时再启动即可。
+`wb permissions check` 返回 2 也可能表示自定义登录配置或权限状态未知，可查看 `wb permissions status` 定位。
 
 ## 用 Xbox 手柄遥控 Mac
 

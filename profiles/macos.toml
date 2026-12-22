@@ -68,3 +68,9 @@ args = []
 component = "texlive"
 action = "offer"
 args = []
+
+# Last, so the optional package dialog and installation lock do not block settings.
+[[after_install]]
+component = "permissions"
+action = "offer"
+args = []

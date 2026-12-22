@@ -7,6 +7,10 @@ Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo
 
 ## 第一次使用
 
+已安装 WB 菜单栏时，可通过「WB → 权限与后台管理…」或 `wb permissions setup` 按提示设置。
+检测时无需连接手柄。可以用 `wb permissions check` 复核实际的键鼠事件权限。
+单独使用手柄应用时按以下步骤操作。
+
 1. 在 macOS 蓝牙设置中连接手柄，或用支持数据传输的 USB 线连接。
 2. 运行 `workbench gamepad install` 和 `workbench gamepad start`。整机安装已包含第一步。
 3. 通过「WB → Xbox 手柄 → 打开手柄控制菜单」或独立手柄图标选择「授权辅助功能…」。在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。如果列表中没有它，点击「+」，按 ⌘⇧G 输入 `~/Software/apps/gamepad/current/`，选中 `Workbench Gamepad.app`。自定义安装目录可通过 `workbench gamepad list` 查看。

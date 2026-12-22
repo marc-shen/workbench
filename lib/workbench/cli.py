@@ -203,6 +203,19 @@ def main(argv=None):
             raise RuntimeError(args.component + ' ' + action + ' takes no targets')
         if choices and any(value not in choices for value in positional):
             raise RuntimeError('Unknown target; choose: ' + ' '.join(choices))
+        if args.component in ('services', 'permissions'):
+            required = args.component == 'services' and action not in ('list', 'status')
+            if len(tail) > 1 or (required and not tail) or (tail and tail[0] not in choices):
+                raise RuntimeError(f'请查看 wb {args.component} {action} --help')
+            if as_json and not plan_only:
+                if action not in ('list', 'status', 'check'):
+                    raise RuntimeError('--json 仅适用于只读查询或 --plan')
+                tail.append('--json')
+            # Expand before planning so the real operation retains its own
+            # privilege, LAN, locking and receipt rules. No nested wb process.
+            if (args.component == 'services' and required and platform == 'macos'
+                    and action in components[tail[0]]['actions']):
+                args.component, tail = tail[0], []
         if args.component == 'system' and action in ('update', 'upgrade'):
             if platform != host and not plan_only:
                 raise RuntimeError('--platform may only target another OS with --plan; actual host is ' + host)

@@ -246,17 +246,17 @@ def service():
     layout()
     link(REPO / 'libexec/emacs-daemon', ROOT / 'bin/emacs-daemon')
     if sys.platform == 'darwin':
-        target = HOME / 'Library/LaunchAgents/org.gnu.emacs.daemon.plist'
-        value = {'Label': 'org.gnu.emacs.daemon', 'ProgramArguments': [str(ROOT / 'bin/emacs-daemon')],
-                 'EnvironmentVariables': {'SOFTWARE_HOME': str(ROOT)},
-                 'RunAtLoad': True, 'KeepAlive': True, 'ProcessType': 'Interactive',
-                 'LimitLoadToSessionType': 'Aqua', 'ThrottleInterval': 10}
+        import macos_agents
+        target = macos_agents.agent_path('emacs')
+        value = macos_agents.deployment(ROOT, 'emacs', target)
         write(target, plistlib.dumps(value).decode())
         if not DRY and not args.no_start:
             domain = f'gui/{os.getuid()}'
             active = sp.run(['launchctl', 'print', domain + '/org.gnu.emacs.daemon'], stdout=sp.DEVNULL, stderr=sp.DEVNULL).returncode == 0
             if not active: sp.run(['launchctl', 'bootstrap', domain, str(target)], check=True)
             else: print('Live daemon kept running; new service definition applies after logout/reload.')
+            # Also start on-demand jobs that were loaded without RunAtLoad.
+            sp.run(['launchctl', 'kickstart', domain + '/org.gnu.emacs.daemon'], check=True)
     else:
         target = HOME / '.config/systemd/user/emacs.service'
         write(target, '[Unit]\nDescription=Personal Emacs daemon\n\n[Service]\nType=simple\nEnvironment="SOFTWARE_HOME=' + str(ROOT) + '"\nExecStart="' + str(ROOT / 'bin/emacs-daemon') + '"\nRestart=on-failure\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n')

@@ -1,0 +1,46 @@
+schema = 1
+name = "services"
+kind = "command"
+description = "统一查看和控制 macOS 后台服务"
+platforms = ["macos"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/macos_management.py", "services"]
+arguments = "<service>"
+targets = ["menubar", "gamepad", "emacs", "ollama", "mihomo", "tailscale", "crossdesk"]
+
+[actions.list]
+description = "列出服务、状态和登录启动配置"
+arguments = ""
+targets = []
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+[actions.list.options]
+--json = "输出 JSON"
+
+[actions.status]
+description = "查看服务和 Mihomo 后台任务"
+arguments = "[<service>]"
+[actions.status.options]
+--json = "输出 JSON"
+
+[actions.enable]
+description = "下次登录自动启动，不影响当前进程"
+targets = ["menubar", "gamepad", "emacs", "ollama"]
+
+[actions.disable]
+description = "取消登录启动，保留当前进程"
+targets = ["menubar", "gamepad", "emacs", "ollama"]
+
+[actions.open]
+description = "打开应用、菜单或控制面板"
+targets = ["gamepad", "emacs", "ollama", "mihomo", "tailscale", "crossdesk"]
+
+[actions.start]
+description = "启动服务或连接 Tailscale"
+targets = ["menubar", "gamepad", "emacs", "ollama", "mihomo", "tailscale"]
+
+[actions.stop]
+description = "停止服务或断开 Tailscale"
+targets = ["menubar", "gamepad", "emacs", "ollama", "mihomo", "tailscale"]
+
+[actions.restart]
+description = "重启服务或重连 Tailscale，CrossDesk 仅在空闲时重启"

@@ -86,7 +86,9 @@ def component_help(console, name, spec, action=None, targets=()):
     elif info.get('options'):
         arguments = ' '.join(filter(None, [arguments, *('[' + option + ']' for option in info['options'])]))
     console.title('用法')
-    console.print('  ' + usage + (' ' + arguments if arguments else '') + ' [--plan [--json]]')
+    json_option = '--json' in info.get('options', {})
+    console.print('  ' + usage + (' ' + arguments if arguments else '') +
+                  (' [--plan]' if json_option else ' [--plan [--json]]'))
     console.print('  ' + info['description'])
     if not action:
         console.print()
@@ -99,8 +101,10 @@ def component_help(console, name, spec, action=None, targets=()):
     console.print()
     console.title('选项')
     options = list(info.get('options', {}).items())
-    options += [('--plan', '仅预览，不执行或写入'), ('--json', '输出结构化更新检查结果' if action == 'update' else '与 --plan 一起使用，输出 JSON'),
-                ('-h, --help', '显示帮助')]
+    options.append(('--plan', '仅预览，不执行或写入'))
+    if not json_option:
+        options.append(('--json', '输出结构化更新检查结果' if action == 'update' else '与 --plan 一起使用，输出 JSON'))
+    options.append(('-h, --help', '显示帮助'))
     console.table(options)
     console.print()
     console.print(console.style('平台：' + ', '.join(info.get('platforms', spec['platforms'])), 'dim'))

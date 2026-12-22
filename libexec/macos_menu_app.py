@@ -78,10 +78,18 @@ class MenuApp:
                 raise
         print(f'已安装 {self.app}，运行 workbench {self.name} start 打开。已运行的实例需重新打开。')
 
+    def login_spec(self):
+        return dict(Label=self.label, ProgramArguments=['/usr/bin/open', '-g', str(self.app)], RunAtLoad=True)
+
+    def login_status(self):
+        path = self.agent
+        if path.is_symlink() or (path.exists() and plistlib.loads(path.read_bytes()) != self.login_spec()):
+            return 'external'
+        return 'enabled' if path.exists() else 'disabled'
+
     def login(self, action):
         path = self.agent
-        spec = dict(Label=self.label, ProgramArguments=['/usr/bin/open', '-g', str(self.app)], RunAtLoad=True)
-        if path.is_symlink() or (path.exists() and plistlib.loads(path.read_bytes()) != spec):
+        if self.login_status() == 'external':
             if action in ('list', 'status'):
                 print('登录启动设置由其他安装管理')
                 return
@@ -90,7 +98,7 @@ class MenuApp:
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
                 with path.open('xb') as stream:
-                    plistlib.dump(spec, stream)
+                    plistlib.dump(self.login_spec(), stream)
         elif action == 'disable':
             path.unlink(missing_ok=True)
         print('下次登录自动启动：' + ('是' if path.exists() else '否'))

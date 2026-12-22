@@ -112,7 +112,7 @@ def execute(steps, repo, root, platform, *, precondition=None):
                 console.status(f'{index}/{len(steps)}', step['component'] + ' ' + step['action'], 'key')
             code = subprocess.run(step['command'], env=env).returncode
             codes.append(code)
-            if step['action'] == 'check':
+            if step['action'] == 'check' and '--json' not in step['command']:
                 console.status('OK' if code == 0 else 'PENDING' if code == 2 else 'FAIL',
                                step['component'] + ' check', 'ok' if code == 0 else 'warn' if code == 2 else 'error')
         return max((code if code >= 0 else 128 - code for code in codes), default=0)

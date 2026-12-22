@@ -28,12 +28,12 @@ int main(void) {
         Workbench *controller = [Workbench new];
         NSMenu *menu = [controller buildMenu];
         NSDictionary *sample = @{@"tailscale": @"已连接", @"mihomo": @"规则 · TUN 开",
-                                 @"gamepad": @"未运行", @"emacs": @"运行中", @"ollama": @"未配置"};
+                                 @"crossdesk": @"运行中", @"gamepad": @"未运行", @"emacs": @"运行中", @"ollama": @"未配置"};
         [controller setValue:sample forKey:@"states"];
         [controller render];
         [controller render];
         NSDictionary *rows = [controller valueForKey:@"rows"];
-        assert(menu.numberOfItems == 10 && rows.count == 5);
+        assert(menu.numberOfItems == 12 && rows.count == 6);
         for (NSString *key in rows) {
             NSMenuItem *row = rows[key];
             assert(([row.title isEqual:[NSString stringWithFormat:@"%@   %@", row.representedObject, sample[key]]]));
@@ -44,7 +44,7 @@ int main(void) {
                 assert(item.target == controller);
                 [actions addObject:item.representedObject[1]];
             }
-            NSArray *expected = @[@"open", @"start", @"stop", @"restart"];
+            NSArray *expected = [key isEqual:@"crossdesk"] ? @[@"open", @"restart"] : @[@"open", @"start", @"stop", @"restart"];
             assert([actions isEqual:expected]);
         }
         NSMenu *vpn = [rows[@"tailscale"] submenu];
@@ -52,5 +52,21 @@ int main(void) {
         NSMenu *pad = [rows[@"gamepad"] submenu];
         assert([pad itemAtIndex:2].enabled && ![pad itemAtIndex:3].enabled);
         assert(![[rows[@"ollama"] submenu] itemAtIndex:4].enabled);
+        assert([menu itemWithTitle:@"权限与后台管理…"].action == @selector(showManagement));
+        ManagementWindow *window = [ManagementWindow new];
+        NSDictionary *on = @{@"status": @"运行中", @"login": @"enabled", @"loginText": @"已开启"};
+        NSDictionary *off = @{@"status": @"未运行", @"login": @"disabled", @"loginText": @"已关闭"};
+        NSDictionary *other = @{@"status": @"未知", @"login": @"external", @"loginText": @"其他配置"};
+        NSDictionary *services = @{@"menubar": on, @"gamepad": off, @"emacs": other, @"ollama": on,
+                                    @"mihomo": @{@"status": @"未安装", @"tasks": @{}}};
+        NSDictionary *stopped = @{@"code": @"stopped", @"title": @"尚未检测", @"hint": @"手柄", @"action": @"start", @"button": @"启动并检测"};
+        [window renderReport:@{@"services": services, @"permissions": @{@"input": stopped, @"pending": @YES}}];
+        assert(!window.inputButton.hidden && [window.inputButton.identifier isEqual:@"start"]);
+        assert(window.switches[@"menubar"].state == NSControlStateValueOn);
+        assert(window.switches[@"gamepad"].state == NSControlStateValueOff);
+        assert(!window.switches[@"emacs"].enabled);
+        NSDictionary *access = @{@"code": @"ready", @"title": @"键鼠事件可用", @"hint": @"可用"};
+        [window renderReport:@{@"services": services, @"permissions": @{@"input": access, @"pending": @NO}}];
+        assert(window.inputButton.hidden && [window.inputTitle.stringValue isEqual:@"键鼠事件可用"]);
     }
 }

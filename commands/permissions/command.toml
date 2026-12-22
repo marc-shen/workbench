@@ -1,0 +1,30 @@
+schema = 1
+name = "permissions"
+kind = "command"
+description = "Workbench 自身授权和首次设置"
+platforms = ["macos"]
+requires = []
+entrypoint = ["{python}", "{repo}/libexec/macos_management.py", "permissions"]
+arguments = ""
+
+[actions.list]
+description = "列出 WB 自身权限和状态"
+platforms = ["macos", "steamdeck", "fedora", "ubuntu", "debian"]
+[actions.list.options]
+--json = "输出 JSON"
+
+[actions.status]
+description = "查看 WB 自身权限和下一步建议"
+[actions.status.options]
+--json = "输出 JSON"
+
+[actions.check]
+description = "复查手柄实际键鼠访问和 WB 登录配置，待确认返回 2"
+[actions.check.options]
+--json = "输出 JSON"
+
+[actions.setup]
+description = "在本机打开 WB 权限与后台向导，按需处理缺失项"
+
+[actions.offer]
+description = "完整安装后仅在首次本机交互会话提供设置向导"

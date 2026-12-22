@@ -21,6 +21,8 @@ def needs_admin(steps, platform=None):
                     and step.get('command', [])[-2:] == ['upgrade', 'core']):
                 return True
             continue
+        if platform == 'macos' and name == 'emacs' and step.get('command', [])[-1:] in (['packages'], ['service']):
+            continue
         if (name in ('platform', 'emacs', 'texlive', 'crossdesk') and action in ('install', 'upgrade', 'offer')
                 or name == 'tailscale' and action in ('install', 'upgrade', 'apply', 'start', 'stop', 'restart', 'set')
                 or name == 'mihomo' and action in ('apply', 'start', 'stop', 'restart')):

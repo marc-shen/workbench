@@ -62,7 +62,14 @@ class MacDeploymentTests(unittest.TestCase):
             self.assertIn('--no-start', service_step['command'])
             marker = app / 'Contents/Resources/profile-runtime.json'
             before = marker.stat().st_mtime_ns
+            # Login opt-out must survive a full Emacs re-deploy.
+            command = [sys.executable, str(checkout / 'bin/workbench'), 'services']
+            subprocess.run([*command, 'disable', 'emacs'], env=env, capture_output=True, check=True)
             again = apply()
+            agent = home / 'Library/LaunchAgents/org.gnu.emacs.daemon.plist'
+            self.assertFalse(plistlib.loads(agent.read_bytes())['RunAtLoad'])
+            subprocess.run([*command, 'enable', 'emacs'], env=env, capture_output=True, check=True)
+            self.assertEqual(plistlib.loads(agent.read_bytes()), service)
             self.assertEqual(marker.stat().st_mtime_ns, before)
             self.assertNotIn('deploy Dock application:', again.stdout)
             self.assertEqual(slot.readlink(), Path('/Applications/Emacs.app'))

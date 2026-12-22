@@ -12,7 +12,7 @@ static NSString *setting(NSString *key) {
     return [NSBundle.mainBundle objectForInfoDictionaryKey:key];
 }
 
-// Run off the main thread. Only snapshot emits data for the menu. Raw CLI logs
+// Run off the main thread. Only structured reports feed the UI. Raw CLI logs
 // may include network details, so never render them in an alert or a tooltip.
 static NSData *invoke(NSArray *args) {
     NSTask *task = [NSTask new];
@@ -31,6 +31,8 @@ static NSData *invoke(NSArray *args) {
     [task waitUntilExit];
     return task.terminationStatus == 0 ? data : nil;
 }
+
+#import "Management.m"
 
 static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id target, SEL action) {
     NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:@""];
@@ -93,6 +95,7 @@ static NSDictionary *gamepadReport(NSString *root) {
     PermissionRecovery *_recovery;
     NSString *_gamepadState;
     BOOL _recovering;
+    ManagementWindow *_management;
 }
 
 - (void)render {
@@ -131,6 +134,7 @@ static NSDictionary *gamepadReport(NSString *root) {
     NSString *state = info[@"state"];
     if (state != _gamepadState && ![state isEqual:_gamepadState]) {
         _gamepadState = state;
+        [_management refresh];
         if (!state) [self refresh];
         [self render];
     }
@@ -199,6 +203,7 @@ static NSDictionary *gamepadReport(NSString *root) {
             @"emacs": @"此操作会关闭 Emacs 窗口，请先保存所有文件。",
             @"tailscale": @"当前 Tailscale 连接及依赖它的远程会话可能中断。",
             @"mihomo": @"代理和 TUN 可能中断。系统服务将通过终端请求管理员验证。",
+            @"crossdesk": @"仅重启空闲的 CrossDesk。请先确认没有正在使用的远程会话。",
             @"ollama": @"正在进行的模型推理可能中断。"
         };
         if (warnings[key]) {
@@ -218,11 +223,14 @@ static NSDictionary *gamepadReport(NSString *root) {
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_busy = nil;
             [self refresh];
-            [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(__unused NSTimer *timer) { [self refresh]; }];
+            [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(__unused NSTimer *timer) {
+                [self refresh];
+                [self->_management refresh];
+            }];
             if (!ok) {
                 NSAlert *alert = [NSAlert new];
                 alert.messageText = [sender.title stringByAppendingString:@"未完成"];
-                alert.informativeText = [NSString stringWithFormat:@"请检查安装或正在运行的 WB 任务。在终端执行 workbench %@ status 查看状态。", key];
+                alert.informativeText = [NSString stringWithFormat:@"请检查安装或正在运行的 WB 任务。在终端执行 wb services status %@ 查看状态。", key];
                 [NSApp activateIgnoringOtherApps:YES];
                 [alert runModal];
             }
@@ -245,6 +253,7 @@ static NSDictionary *gamepadReport(NSString *root) {
     NSArray *actions = @[@"open", @"start", @"stop", @"restart"];
     for (int i = 0; i < 4; i++) {
         if (i == 1) [menu addItem:NSMenuItem.separatorItem];
+        if ([key isEqual:@"crossdesk"] && (i == 1 || i == 2)) continue;
         NSMenuItem *entry = add(menu, titles[i], symbols[i], self, @selector(control:));
         entry.representedObject = @[key, actions[i]];
         if ([key isEqual:@"mihomo"] && i) entry.toolTip = @"通过终端运行现有 WB 命令";
@@ -261,12 +270,29 @@ static NSDictionary *gamepadReport(NSString *root) {
     [_menu addItem:NSMenuItem.separatorItem];
     [self addService:@"gamepad" name:@"Xbox 手柄" symbol:@"gamecontroller" open:@"打开手柄控制菜单"];
     [self addService:@"emacs" name:@"Emacs" symbol:@"square.and.pencil" open:@"打开 Emacs Client"];
+    [self addService:@"crossdesk" name:@"CrossDesk" symbol:@"display.2" open:@"打开 CrossDesk"];
     [self addService:@"ollama" name:@"Ollama" symbol:@"cpu" open:@"打开本地 API"];
     [_menu addItem:NSMenuItem.separatorItem];
+    add(_menu, @"权限与后台管理…", @"slider.horizontal.3", self, @selector(showManagement)).keyEquivalent = @",";
     add(_menu, @"刷新状态", @"arrow.clockwise", self, @selector(refresh)).keyEquivalent = @"r";
     add(_menu, @"退出 WB 菜单栏", @"power", NSApp, @selector(terminate:)).keyEquivalent = @"q";
     [self render];
     return _menu;
+}
+
+- (void)showManagement {
+    if (!_management) _management = [ManagementWindow new];
+    [_management show];
+    NSString *marker = [setting(@"WBRoot") stringByAppendingPathComponent:@"data/workbench/management-v1.seen"];
+    [NSFileManager.defaultManager createDirectoryAtPath:marker.stringByDeletingLastPathComponent
+                           withIntermediateDirectories:YES attributes:nil error:nil];
+    if (![NSFileManager.defaultManager fileExistsAtPath:marker])
+        [NSData.data writeToFile:marker options:NSDataWritingWithoutOverwriting error:nil];
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
+    [self showManagement];
+    return YES;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -278,9 +304,13 @@ static NSDictionary *gamepadReport(NSString *root) {
     _recovery = [PermissionRecovery new];
     _recovery.attempted = [NSUserDefaults.standardUserDefaults boolForKey:@"GamepadRecoveryAttempted"];
     [self checkGamepad];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--setup"]) [self showManagement];
     [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(__unused NSTimer *timer) { [self checkGamepad]; }];
     [self refresh];
-    [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *timer) { [self refresh]; }];
+    [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *timer) {
+        [self refresh];
+        [self->_management refresh];
+    }];
 }
 @end
 
