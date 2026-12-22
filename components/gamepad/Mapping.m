@@ -55,6 +55,7 @@ static NSDictionary *readMapping(NSString *path) {
 
 typedef struct {
     unsigned buttons;
+    BOOL home;
     float lx, ly, rx, ry, triggers[2];
 } Frame;
 
@@ -160,7 +161,8 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
     double _next[ButtonCount], _nextPage;
     int _page, _stickDirection;
     BOOL _switching, _speedChord, _keyboardChord;
-    double _switchAt;
+    double _switchAt, _homeAt;
+    BOOL _homeDown;
     CGPoint _pointerRest, _scrollRest;
     NSString *_held[ButtonCount];
 }
@@ -176,6 +178,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         _held[i] = nil;
         _next[i] = 0;
     }
+    _homeDown = NO;
     _speedChord = _keyboardChord = NO;
     _previous = 0;
     _ready = NO;
@@ -224,7 +227,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         if (frame.triggers[i-LT] >= ((_previous & bit) ? 0.18 : 0.25)) buttons |= bit;
     }
     if (!_ready) {
-        _ready = !buttons && hypot(frame.lx, frame.ly) <= deadZone && hypot(frame.rx, frame.ry) <= deadZone;
+        _ready = !frame.home && !buttons && hypot(frame.lx, frame.ly) <= deadZone && hypot(frame.rx, frame.ry) <= deadZone;
         return;
     }
     unsigned pair = (1u << View) | (1u << Menu);
@@ -234,6 +237,33 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
         return;
     }
     if (_paused) return;
+    // Start Home only from neutral. Never steal an existing drag or Select hold.
+    if (frame.home && !_homeDown && !_keyboardVisible && !_previous && !buttons) {
+        _homeDown = YES;
+        _homeAt = now;
+    }
+    if (_homeDown) {
+        if (!frame.home) {
+            if (_switching) _emit(@"switch-hold", NO);
+            else if (now - _homeAt < 0.5) _emit(@"launchpad", YES);
+            _switching = NO;
+            _homeDown = NO;
+            _previous = 0;
+            _ready = !buttons;
+            return;
+        }
+        if (!_switching && now - _homeAt >= 0.5) {
+            _switching = YES;
+            _emit(@"switch-hold", YES);
+        }
+        if (_switching) {
+            unsigned pressed = buttons & ~_previous;
+            if (pressed & (1u << Left)) _emit(@"switch-left", YES);
+            if (pressed & (1u << Right)) _emit(@"switch-right", YES);
+        }
+        _previous = buttons;
+        return;
+    }
     if (_keyboardVisible) {
         buttons = [self keyboardButtons:buttons frame:frame];
         frame.lx = frame.ly = 0;

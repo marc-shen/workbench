@@ -153,7 +153,7 @@ static void tap(NSString *action) {
     ClickSequence _sequence;
     BOOL _authorized;
     BOOL _postBlocked;
-    BOOL _menuOpen, _keyboardPending;
+    BOOL _menuOpen, _keyboardPending, _handleHome;
     NSString *_path;
 }
 
@@ -167,6 +167,11 @@ static void tap(NSString *action) {
         ([action isEqual:@"backspace"] || [action isEqual:@"space"] || [action isEqual:@"enter"]) &&
         (_keyboardPending || ![_keyboard refresh])) return;
     if (down && ![action isEqual:@"click"]) [self interruptClicks];
+    if ([action isEqual:@"launchpad"]) {
+        NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.launchpad.launcher"];
+        if (!url || ![NSWorkspace.sharedWorkspace openURL:url]) [self showHint:@"启动台不可用"];
+        return;
+    }
     if ([action isEqual:@"key-shift"]) {
         keyEvent(kVK_Shift, down, down ? kCGEventFlagMaskShift : 0);
         return;
@@ -291,7 +296,18 @@ static void tap(NSString *action) {
     BOOL trusted = AXIsProcessTrusted();
     BOOL authorized = trusted && CGPreflightPostEventAccess();
     BOOL postBlocked = trusted && !authorized;
-    if (_controller == device && _authorized == authorized && _postBlocked == postBlocked) return;
+    // The Dock handles Home even when a background app disables its gesture.
+    // Only take over when the user has disabled the system shortcut.
+    NSDictionary *prefs = [NSUserDefaults.standardUserDefaults persistentDomainForName:@"com.apple.GameController"];
+    BOOL handleHome = [prefs[@"bluetoothPrefsMenuLongPressAction"] isEqual:@0] &&
+        [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.launchpad.launcher"] != nil;
+    if (_controller == device && _authorized == authorized && _postBlocked == postBlocked &&
+        _handleHome == handleHome) return;
+    _handleHome = handleHome;
+    if (_controller != device || !handleHome || !authorized)
+        _controller.extendedGamepad.buttonHome.preferredSystemGestureState = GCSystemGestureStateEnabled;
+    if (device && handleHome && authorized)
+        device.extendedGamepad.buttonHome.preferredSystemGestureState = GCSystemGestureStateAlwaysReceive;
     [self resetInput];
     _controller = device;
     _authorized = authorized;
@@ -316,8 +332,9 @@ static void tap(NSString *action) {
         _nextKeyboardCheck = now + 0.25;
     }
     BOOL wasPaused = _mapper.paused, wasSlow = _mapper.slowPointer;
-    [_mapper tick:sample((GCXboxGamepad *)_controller.extendedGamepad)
-             time:NSProcessInfo.processInfo.systemUptime];
+    Frame frame = sample((GCXboxGamepad *)_controller.extendedGamepad);
+    frame.home = _handleHome && _controller.extendedGamepad.buttonHome.pressed;
+    [_mapper tick:frame time:NSProcessInfo.processInfo.systemUptime];
     if (_mapper.paused != wasPaused) [self savePause];
     if (_mapper.slowPointer != wasSlow) {
         [NSUserDefaults.standardUserDefaults setBool:_mapper.slowPointer forKey:@"SlowPointer"];
