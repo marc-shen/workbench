@@ -72,7 +72,7 @@ install/upgrade 先解析 `requires` 中的具体组件，再补齐需要的 uv/
 整机安装执行方案的完整 check。整机升级跳过 所有 AI 助手、Tailscale 和 Emacs，包括分组展开和依赖步骤。默认 Mac 选择 macos，Steam Deck 选择 steamdeck，其余选择 workstation。
 `after_install` 中的步骤只在 `system install` 的安装和检查全部成功后执行，也支持继承。
 macOS 用它调用 `texlive offer`，询问是否安装官方 MacTeX PKG；拒绝或非交互运行时跳过，
-不把可选软件加入强制检查。`system check/update` 不执行安装；`system upgrade` 使用预检查结果，`system upgrade --all` 执行完整流程。
+不把可选软件加入强制检查。`system check/update` 不执行安装；`system upgrade` 使用预检查结果，`system upgrade all` 全量升级默认方案软件，旧版 `--all` 仍排除单独管理项和 Ollama。
 跨平台 `--platform` 只允许预览，不能伪装为其他系统实际安装。
 
 ## 引导和 Python

@@ -32,7 +32,10 @@ def load_profile(repo, name, seen=()):
 
 def workflow(components, action, args, repo, root, platform):
     from .updates import separate_components
-    separate = separate_components(components) if action == 'upgrade' else set()
+    full = action == 'upgrade' and args == ['all']
+    if full:
+        args = []
+    separate = separate_components(components) if action == 'upgrade' and not full else set()
     if action not in ('install', 'upgrade', 'check'):
         raise RuntimeError('只读更新检查由 updates 模块处理')
     profile = args[0] if args and not args[0].startswith('-') else (platform if platform in ('steamdeck', 'macos') else 'workstation')
@@ -42,8 +45,21 @@ def workflow(components, action, args, repo, root, platform):
     spec = load_profile(repo, profile)
     if platform not in spec['platforms']:
         raise RuntimeError(profile + ' is not supported on ' + platform)
-    steps, installed = [], set()
+    steps, installed, upgraded = [], set(), set()
     entries = spec['check'] if action == 'check' else spec['install'] + spec['check']
+    if full:
+        # Upgrade software, without replaying first-time login, deployment or
+        # start actions. Verify after all downloads, including network assets.
+        entries = []
+        for item in spec['install']:
+            if item['action'] not in ('install', 'update', 'upgrade'):
+                continue
+            if item['component'] == 'mihomo' and not item.get('args'):
+                entries.extend(dict(item, args=[target]) for target in ('core', 'ui', 'subscription'))
+            else:
+                entries.append(item)
+        entries.extend(item for item in spec['check'] if item['component'] != 'profile'
+                       and not (item['component'] == 'emacs' and item.get('args') == ['service']))
     if action == 'install':
         entries += spec['after_install']
     platform_path = repo / 'platforms' / platform / 'platform.toml'
@@ -69,6 +85,10 @@ def workflow(components, action, args, repo, root, platform):
             arguments = ['subscription']
         planned = engine.plan(components, item['component'], operation, arguments, repo, root, platform)
         for step in planned:
+            if full and step['component'] == 'providers' and step['action'] == 'install':
+                step, = engine.plan(components, 'providers', 'upgrade', [step['command'][-1]], repo, root, platform)
+            if full and step['action'] == 'install' and step['component'] in upgraded:
+                continue
             if action == 'upgrade' and step['component'] in separate:
                 continue
             key = (step['component'], step['action'], tuple(step['command']))
@@ -83,6 +103,8 @@ def workflow(components, action, args, repo, root, platform):
                     step['manual_command'] = ['wb', step['component'], step['action']]
                     if step['component'] == 'mihomo' and step['action'] == 'upgrade':
                         step['manual_command'].append('core')
+            if step['action'] == 'upgrade':
+                upgraded.add(step['component'])
             steps.append(step); installed.add(key)
     return steps
 
@@ -219,7 +241,10 @@ def main(argv=None):
         if args.component == 'system' and action in ('update', 'upgrade'):
             if platform != host and not plan_only:
                 raise RuntimeError('--platform may only target another OS with --plan; actual host is ' + host)
-            if action == 'upgrade' and '--all' in tail:
+            if action == 'upgrade' and 'all' in tail:
+                if tail != ['all']:
+                    raise RuntimeError('全量升级只接受 wb system upgrade all，可加 --plan 预览')
+            elif action == 'upgrade' and '--all' in tail:
                 if tail.count('--all') != 1:raise RuntimeError('--all 只能指定一次')
                 tail = [a for a in tail if a != '--all']
             else:

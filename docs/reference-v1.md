@@ -197,7 +197,7 @@ workbench profile upgrade   # 拉取、部署、补齐缺失依赖并检查
 
 部署会更新链接、命令入口、Mac Dock 应用及服务定义，记录本机上次部署状态并验证链接；不会重启正在编辑的 Emacs。默认补装缺失工具、插件和语言服务；只部署配置可用 `--config-only`。剩余缺失依赖（例如 Emacs 本体）退出码为 2。重新加载方式、备份和日志见[完整同步流程](docs/sync.md)。
 
-软件升级独立执行，例如 `workbench ruff upgrade` 或 `workbench fd upgrade`。`workbench profile upgrade` 只做 Git 快进同步和配置部署；使用 `workbench system update` 检查版本，再执行 `workbench system upgrade`。Emacs 需要单独升级。
+软件升级独立执行，例如 `workbench ruff upgrade` 或 `workbench fd upgrade`。`workbench profile upgrade` 只做 Git 快进同步和配置部署；使用 `workbench system update` 检查版本，再执行 `workbench system upgrade`。日常升级跳过 Emacs 和 Ollama，全量升级用 `workbench system upgrade all`。
 
 ## 共享安装与限制
 

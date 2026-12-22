@@ -30,7 +30,7 @@ Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo
 ## 保留辅助功能授权
 
 首次授权后，`wb gamepad install` 和 `wb gamepad upgrade` 会验证并保留已安装的应用。
-整机升级（包括 `--all`）跳过手柄应用。WB 菜单栏和管理脚本可独立更新，修改映射也无需重新签名。
+日常升级和旧版 `--all` 跳过手柄应用。全量升级 `wb system upgrade all` 校验并保留已授权版本。WB 菜单栏和管理脚本可独立更新，修改映射也无需重新签名。
 因此即使 `wb gamepad update` 提示有新的原生版本，沿用已授权版本也可以正常使用。
 
 如果刚刚授权，键鼠事件检查可能仍沿用旧结果。WB 菜单栏会复查当前用户同一安装目录的手柄进程。

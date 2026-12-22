@@ -16,7 +16,7 @@ workbench profile apply --plan
 普通配置部署不会重启正在运行的 Emacs。服务定义更新后，保存工作再显式重启。
 
 软件更新使用独立组件入口，例如 `workbench node upgrade`、`workbench fzf-tab upgrade`。
-整机使用 `workbench system install` 补齐缺失项、`workbench system check` 验证，使用 `workbench system update` 检查版本，再用 `workbench system upgrade` 执行确认的更新；完整更新用 `workbench system upgrade --all`。
+整机使用 `workbench system install` 补齐缺失项、`workbench system check` 验证，使用 `workbench system update` 检查版本，再用 `workbench system upgrade` 执行确认的更新；全量升级软件用 `workbench system upgrade all`。
 组件依赖、整机步骤及检查均来自 TOML；软件安装记录和配置部署快照使用 JSON。
 声明不再包含的软件不会自动卸载。
 

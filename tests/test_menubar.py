@@ -113,6 +113,8 @@ class MenuTests(unittest.TestCase):
                     self.assertEqual(sp.check_output(['/bin/sh', script], text=True).splitlines(), expected)
         self.assertEqual(len(commands), len(set(commands.values())))
         self.assertIn(('system', 'upgrade', '--plan'), commands)
+        self.assertIn(('system', 'upgrade', 'all', '--plan'), commands)
+        self.assertIn(('system', 'upgrade', 'all'), commands)
         for action in ('update', 'upgrade'):
             for name in ('system', 'tailscale', 'menubar', 'gamepad', 'ollama', 'crossdesk', 'ai-agent'):
                 self.assertIn((name, action), commands)

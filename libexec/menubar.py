@@ -65,10 +65,15 @@ def update_catalog():
                 entry('预览整机升级', ['system', 'upgrade', '--plan'], 'preview')
             label = '校验并保留授权版本' if name == 'gamepad' else f'升级{part.rstrip()}'
             entry(label + '…', upgrade, 'upgrade')
+        if name == 'system':
+            entry('预览全量升级', ['system', 'upgrade', 'all', '--plan'], 'preview')
+            entry('全量升级…', ['system', 'upgrade', 'all'], 'upgrade')
+            entries[-1]['warning'] = ('无需检查报告，将升级整套工作站，包括 AI 助手、Ollama、Emacs、Tailscale 和 Mihomo。'
+                                      '下载量较大，网络和远程连接可能中断。')
         items.append(dict(name=name, title=title, group=group, entries=entries))
 
     component('system', '整机', targets=[('', '整机')],
-              warning='请先检查并预览整机更新。仅升级或补装有效报告中的项目，跳过 Tailscale、Emacs、手柄和 AI 助手。')
+              warning='请先检查并预览整机更新。仅升级或补装有效报告中的项目，跳过 Ollama、Tailscale、Emacs、手柄和 AI 助手。')
     component('self', 'Workbench 自身', warning='将快进拉取当前分支的上游提交，需要已配置上游且工作区干净。')
     component('menubar', 'WB 菜单栏', warning='升级成功后会重新打开 WB 菜单栏，后台服务继续运行。')
     component('tailscale', 'Tailscale', warning='升级可能暂时中断 VPN 和远程连接。')

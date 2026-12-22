@@ -45,20 +45,20 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertNotIn('profile',ids)
 
     def test_only_confirmed_changes_and_required_checks_are_planned(self):
-        report=self.report({'ollama':'update','wezterm':'missing','emacs:packages':'unknown'})
+        report=self.report({'starship':'update','wezterm':'missing','emacs:packages':'unknown'})
         steps=updates.selected_steps(report,self.items,self.components,REPO,self.root,'steamdeck')
         changed=[(s['component'],s['action']) for s in steps if s['action']=='upgrade']
-        self.assertEqual(changed,[('ollama','upgrade'),('wezterm','upgrade')])
-        self.assertIn(('ollama','check'),[(s['component'],s['action']) for s in steps])
+        self.assertEqual(changed,[('starship','upgrade'),('wezterm','upgrade')])
+        self.assertIn(('starship','check'),[(s['component'],s['action']) for s in steps])
         self.assertFalse(any(s['action'] in ('apply','start') or s['component']=='emacs' for s in steps))
 
     def test_saved_commands_are_ignored_and_separate_components_never_execute(self):
-        report=self.report({'tailscale':'update','codex':'missing','claude-code':'update','emacs:runtime':'update','opencode':'update','ollama':'update'})
+        report=self.report({'tailscale':'update','codex':'missing','claude-code':'update','emacs:runtime':'update','opencode':'update','starship':'update'})
         for row in report['items']:row['command']=['unexpected-command']
         with patch.dict(os.environ,SSH_CONNECTION='remote'):
             steps=updates.selected_steps(report,self.items,self.components,REPO,self.root,'steamdeck')
         change=next(s for s in steps if s['action']=='upgrade')
-        self.assertEqual(change['component'],'ollama')
+        self.assertEqual(change['component'],'starship')
         self.assertFalse(any(s['component'] in {'codex','claude-code','opencode','tailscale','emacs'} for s in steps))
         self.assertNotIn('unexpected-command',change['command'])
 
@@ -102,10 +102,10 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertIn('wb system upgrade',output.getvalue())
 
     def test_successful_execution_consumes_report_but_keeps_unknown_visible(self):
-        self.report({'ollama':'update','node':'unknown'})
+        self.report({'starship':'update','node':'unknown'})
         def execute(steps,*args,precondition):
             precondition()
-            self.assertEqual([s['component'] for s in steps if s['action']=='upgrade'],['ollama'])
+            self.assertEqual([s['component'] for s in steps if s['action']=='upgrade'],['starship'])
             return 0
         with patch.object(engine,'execute',side_effect=execute),contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(updates.run('upgrade',[],self.components,REPO,self.root,'steamdeck'),2)
@@ -113,7 +113,7 @@ class UpdateWorkflowTests(unittest.TestCase):
             updates.load_report(self.components,REPO,self.root,'steamdeck','steamdeck')
 
     def test_real_executor_only_runs_selected_fixture_component(self):
-        for name in ('ollama','wezterm'):
+        for name in ('starship','wezterm'):
             marker=self.root/(name+'-calls')
             self.components[name]['requires']=[]
             self.components[name]['install']={}
@@ -121,10 +121,10 @@ class UpdateWorkflowTests(unittest.TestCase):
                 'import sys; from pathlib import Path; '
                 'p=Path('+repr(str(marker))+'); p.parent.mkdir(parents=True,exist_ok=True); '
                 'p.open("a").write(sys.argv[1]+"\\n")']
-        self.report({'ollama':'update'})
+        self.report({'starship':'update'})
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(updates.run('upgrade',[],self.components,REPO,self.root,'steamdeck'),0)
-        self.assertEqual((self.root/'ollama-calls').read_text(),'upgrade\ncheck\n')
+        self.assertEqual((self.root/'starship-calls').read_text(),'upgrade\ncheck\n')
         self.assertFalse((self.root/'wezterm-calls').exists())
 
     def test_precondition_runs_under_lock_before_any_command(self):
@@ -147,14 +147,52 @@ class UpdateWorkflowTests(unittest.TestCase):
             else:
                 self.assertTrue(any(s['action']=='apply' for s in data['steps']))
                 self.assertFalse(any(s['component'] in {'codex','claude-code','opencode','tailscale','emacs'} for s in data['steps']))
-                self.assertTrue(any(s['component']=='ollama' and s['action']=='upgrade' for s in data['steps']))
+                self.assertFalse(any(s['component']=='ollama' for s in data['steps']))
             self.assertFalse(self.root.exists())
+
+    def test_ollama_only_in_explicit_all_and_full_profile_install(self):
+        for host in ('macos', 'steamdeck', 'ubuntu', 'debian', 'fedora'):
+            profile = host if host in ('macos', 'steamdeck') else 'workstation'
+            items = updates.candidates(self.components, profile, REPO, host)
+            self.assertNotIn('ollama', {item['component'] for item in items})
+            install = cli.workflow(self.components, 'install', [], REPO, self.root, host)
+            self.assertIn(('ollama', 'install'), [(s['component'], s['action']) for s in install])
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cli.main(['--prefix', str(self.root), '--platform', host,
+                                           'system', 'upgrade', 'all', '--plan', '--json']), 0)
+            steps = json.loads(out.getvalue())['steps']
+            upgrades = [s for s in steps if s['action'] == 'upgrade']
+            names = [s['component'] for s in upgrades]
+            for name in ('ollama', 'claude-code', 'opencode', 'codex', 'crossdesk', 'wezterm'):
+                self.assertEqual(names.count(name), 1)
+            self.assertEqual([s['command'][-1] for s in upgrades if s['component']=='emacs'], ['runtime', 'packages'])
+            self.assertFalse(any(s['action'] in ('apply', 'start', 'offer') or '--rebuild' in s['command'] for s in steps))
+            network = host in ('macos', 'steamdeck')
+            self.assertEqual('tailscale' in names, network)
+            self.assertEqual([s['command'][-1] for s in upgrades if s['component']=='mihomo'],
+                             ['core', 'ui', 'subscription'] if network else [])
+            self.assertEqual('gamepad' in names, host == 'macos')
+        self.assertFalse(self.root.exists())
+
+    def test_full_upgrade_is_explicit_and_uses_one_executor(self):
+        with patch.object(cli, 'detect', return_value='macos'), patch.object(engine, 'execute', return_value=0) as execute:
+            with contextlib.redirect_stderr(io.StringIO()):
+                for args in (['update', 'all'], ['upgrade', 'all', '--all'], ['upgrade', 'all', 'base']):
+                    self.assertEqual(cli.main(['--prefix', str(self.root), 'system', *args]), 1)
+            execute.assert_not_called()
+            self.assertEqual(cli.main(['--prefix', str(self.root), 'system', 'upgrade', 'all']), 0)
+            execute.assert_called_once()
+            self.assertIn('ollama', [s['component'] for s in execute.call_args.args[0]])
+        with patch.dict(os.environ, SSH_CONNECTION='remote'):
+            steps = cli.workflow(self.components,'upgrade',['all'],REPO,self.root,'steamdeck')
+        self.assertEqual([s['manual_command'] for s in steps if s.get('deferred_reason')],
+                         [['wb', 'mihomo', 'upgrade', 'core'], ['wb', 'tailscale', 'upgrade']])
 
     def test_read_only_component_and_group_never_call_installers_or_overwrite_report(self):
         with patch.object(cli, 'detect', return_value='macos'), patch.object(engine, 'execute') as execute, \
                 patch.object(Checker, 'check', return_value=comparison('1.0','2.0')), \
                 contextlib.redirect_stderr(io.StringIO()) as stderr:
-            for name in ('codex', 'claude-code', 'opencode', 'ai-agent', 'tailscale', 'emacs', 'profile', 'node'):
+            for name in ('codex', 'claude-code', 'opencode', 'ai-agent', 'tailscale', 'emacs', 'profile', 'node', 'ollama'):
                 with self.subTest(name=name), contextlib.redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(cli.main(['--prefix',str(self.root),name,'update','--json']), 0)
                     result = json.loads(stdout.getvalue())
@@ -169,7 +207,7 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertFalse(any(name == 'emacs-app' for _, name, _ in entries(REPO/'platforms/macos/Brewfile')))
         for host in ('macos','steamdeck','ubuntu','debian','fedora'):
             steps = cli.workflow(self.components,'upgrade',[],REPO,self.root,host)
-            self.assertTrue(any(s['component'] == 'ollama' for s in steps))
+            self.assertFalse(any(s['component'] == 'ollama' for s in steps))
             self.assertFalse(any(s['component'] in {'codex','claude-code','opencode','tailscale','emacs'} for s in steps))
             for step in steps:
                 if step['component'] == 'profile':
@@ -212,13 +250,13 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertIn('无需升级',out.getvalue())
 
     def test_new_agent_member_automatically_stays_out_of_both_system_upgrade_paths(self):
-        self.components['ai-agent']['members'].append('ollama')
+        self.components['ai-agent']['members'].append('starship')
         items = updates.candidates(self.components,'steamdeck',REPO,'steamdeck')
-        self.assertTrue(next(i['separate'] for i in items if i['component'] == 'ollama'))
-        report = self.report({'ollama':'update'})
+        self.assertTrue(next(i['separate'] for i in items if i['component'] == 'starship'))
+        report = self.report({'starship':'update'})
         self.assertEqual(updates.selected_steps(report,items,self.components,REPO,self.root,'steamdeck'), [])
         full = cli.workflow(self.components,'upgrade',[],REPO,self.root,'steamdeck')
-        self.assertFalse(any(s['component'] == 'ollama' for s in full))
+        self.assertFalse(any(s['component'] == 'starship' for s in full))
 
     def test_provider_upgrade_already_satisfies_install_dependency(self):
         report = self.report({'providers:uv':'update', 'ruff':'update'})

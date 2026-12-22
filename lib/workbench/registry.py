@@ -101,7 +101,8 @@ def targets(spec, action, repo):
     if isinstance(value, list):
         return value
     if 'directory' in value:
-        return sorted(path.stem for path in (repo / value['directory']).glob('*.toml'))
+        names = sorted(path.stem for path in (repo / value['directory']).glob('*.toml'))
+        return [*names, *value.get('extra', [])]
     path = repo / value['catalog']
     if value.get('format') == 'sources':
         return [line.split()[0] for line in path.read_text().splitlines() if line.strip() and not line.startswith('#')]

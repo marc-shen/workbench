@@ -51,7 +51,8 @@ Git 插件跟随上游分支，提交 SHA 是安装收据而不是永久限制�
   software-app list
   workbench system update            # 只检查
   workbench system upgrade           # 执行确认的更新
-  workbench system upgrade --all     # 仍跳过 所有 AI 助手、Tailscale 和 Emacs
+  workbench system upgrade all       # 包含 AI 助手、Ollama、Tailscale 和 Emacs
+  workbench system upgrade --all     # 旧版流程，仍跳过上述组件和手柄
 
 独立项目工具环境：
   software-app create experiment-tools 1 python numpy scipy

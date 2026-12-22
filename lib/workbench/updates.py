@@ -21,12 +21,12 @@ LABELS = {'update':'可更新','missing':'未安装','current':'无需更新','a
 
 def separate_components(components):
     """Keep the explicit AI upgrade group and system exclusions in sync."""
-    return {'emacs', 'tailscale', 'gamepad', 'ai-agent', *components.get('ai-agent', {}).get('members', [])}
+    return {'ollama', 'emacs', 'tailscale', 'gamepad', 'ai-agent', *components.get('ai-agent', {}).get('members', [])}
 
 
 def profile_name(args, platform):
     if len(args)>1 or any(a.startswith('-') for a in args):
-        raise RuntimeError('只接受一个 profile；完整更新使用 wb system upgrade --all')
+        raise RuntimeError('只接受一个 profile；全量更新使用 wb system upgrade all')
     return args[0] if args else platform if platform in ('steamdeck','macos') else 'workstation'
 
 
@@ -37,6 +37,9 @@ def candidates(components, profile, repo, platform):
     separate = separate_components(components)
     items=[]; seen=set(); providers=set()
     def add(name,args):
+        # Skip even the release lookup in routine checks, including groups.
+        if name == 'ollama':
+            return
         entry=components[name]
         if entry.get('kind')=='group':
             for member in entry['members']:add(member,args)

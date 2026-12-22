@@ -37,7 +37,7 @@ Tab 选择时只读取本机清单和目录，不会联网或执行管理操作�
 | 执行确认的更新 | `workbench system upgrade` | 只执行报告中有变化的组件、必要依赖和检查 |
 | 维护完整安装环境 | `workbench system upgrade --all` | 管理器、基础 CLI、平台依赖、插件、语言服务、配置与末尾检查 |
 
-`workbench system update` 不执行安装，`upgrade` 使用有效的检查结果；未知或手动项目不自动执行。整机升级即使带 `--all` 也跳过 所有 AI 助手、Emacs 和 Tailscale。可用 `wb <组件> upgrade` 单独升级，或用 `wb ai-agent upgrade` 升级所有 AI 助手。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd upgrade --reinstall`。
+`workbench system update` 不执行安装，`upgrade` 使用有效的检查结果；未知或手动项目不自动执行。日常检查跳过 Ollama。日常升级和旧版 `--all` 跳过 Ollama、AI 助手、手柄、Emacs 和 Tailscale。全量升级用 `wb system upgrade all`。可用 `wb <组件> upgrade` 单独升级，或用 `wb ai-agent upgrade` 升级所有 AI 助手。可选科研环境由 scientific 方案管理。需要强制重装 Pixi 基础工具时使用 `workbench fd upgrade --reinstall`。
 
 `--only` 控制配置部署范围，**不是 install/upgrade 的软件过滤器**。
 

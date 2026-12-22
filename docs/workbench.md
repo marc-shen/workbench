@@ -25,7 +25,7 @@
 | 整机安装/检查 | `workbench system install` / `workbench system check` |
 | 检查可用更新 | `workbench system update` |
 | 执行已确认的更新 | `workbench system upgrade` |
-| 完整更新和配置流程 | `workbench system upgrade --all` |
+| 全量升级默认方案软件 | `workbench system upgrade all` |
 | 部署本地配置 | `workbench profile apply` |
 | Git 更新并部署 | `workbench profile upgrade` |
 | 管理安装后端 | `workbench providers list` |
@@ -60,4 +60,4 @@ NO_COLOR=1 workbench list
 ```
 
 组件 TOML 修改后，帮助和补全即时读取；终端补全脚本更新后可重新打开终端或 source ~/.zshrc。
-system update 仅保存更新检查结果；system upgrade 执行确认有变化的项目。未知项目不会自动执行。`system upgrade` 和 `system upgrade --all` 均跳过 所有 AI 助手、Tailscale 和 Emacs。可用 `wb ai-agent upgrade` 一次升级所有 AI 助手，或单独运行 `wb opencode upgrade`、`wb codex upgrade`、`wb claude-code upgrade`、`wb tailscale upgrade`、`wb emacs upgrade runtime` 或 `wb emacs upgrade packages`。日常同步配置使用 `wb profile upgrade`。
+system update 仅保存更新检查结果；system upgrade 执行确认有变化的项目。未知项目不会自动执行。`system upgrade` 和 `system upgrade --all` 均跳过 Ollama、AI 助手、手柄、Tailscale 和 Emacs。日常检查也跳过 Ollama。要包含这些组件，请用 `wb system upgrade all`。可用 `wb ai-agent upgrade` 一次升级所有 AI 助手，或单独运行 `wb opencode upgrade`、`wb codex upgrade`、`wb claude-code upgrade`、`wb tailscale upgrade`、`wb emacs upgrade runtime` 或 `wb emacs upgrade packages`。日常同步配置使用 `wb profile upgrade`。

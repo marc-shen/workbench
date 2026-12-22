@@ -92,6 +92,9 @@ int main(int argc, const char *argv[]) {
         assert(updates && [[updates itemAtIndex:0].toolTip isEqual:@"wb system update"]);
         assert([[updates itemAtIndex:1].toolTip isEqual:@"wb system upgrade --plan"]);
         assert([[updates itemAtIndex:2].toolTip isEqual:@"wb system upgrade"]);
+        assert([[updates itemAtIndex:3].toolTip isEqual:@"wb system upgrade all --plan"]);
+        assert([[updates itemAtIndex:4].toolTip isEqual:@"wb system upgrade all"]);
+        assert([[[updates itemAtIndex:4] representedObject][@"warning"] containsString:@"Ollama"]);
         for (NSDictionary *component in catalog) {
             NSMenu *group = [component[@"group"] length] ? [updates itemWithTitle:component[@"group"]].submenu : updates;
             NSMenu *section = [component[@"name"] isEqual:@"system"] ? group : [group itemWithTitle:component[@"title"]].submenu;

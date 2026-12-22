@@ -157,14 +157,15 @@ Emacs 的停止和重启会关闭窗口，请先保存文件。Ollama 入口打�
 
 ### 更新与升级
 
-在 **WB → 更新与升级** 中按顺序选择「检查整机更新」「预览整机升级」「升级整机…」。
+日常更新在 **WB → 更新与升级** 中按顺序选择「检查整机更新」「预览整机升级」「升级整机…」。
 分别对应 `wb system update`、`wb system upgrade --plan` 和 `wb system upgrade`。
 整机检查会保存报告。升级前会再次确认，沿用 CLI 对报告有效期、安装状态和单独管理项目的检查。
 悬停只展开菜单。更新操作优先在 WezTerm 新窗口中执行，查看结果后按回车关闭窗口。
 没有安装 WezTerm 或无法启动时，自动使用系统「终端」。命令执行失败时不会换终端重试。需要管理员验证时在终端完成。
 
+需要连同 Ollama、AI 助手和网络组件一起升级时，选择「预览全量升级」，确认范围后点「全量升级…」。
 也可以在各服务自己的子菜单中检查更新或升级。Mihomo 分订阅、内核和网页界面，Emacs 分主程序和扩展包。
-Tailscale、Emacs、AI 助手和手柄需单独管理。手柄升级保留现有授权版本，菜单不提供强制重建。
+日常检查跳过 Ollama。手柄升级保留现有授权版本，菜单不提供强制重建。
 「Workbench 自身」对应仓库的 `wb self-update` 和 `wb self-upgrade`，需要当前分支有上游。
 「WB 菜单栏」从本地源码升级，成功后自动重新打开菜单栏。其余内置组件按用途分组。
 
@@ -342,13 +343,20 @@ workbench profile upgrade           # Git 快进拉取后部署
 workbench system check
 workbench system update            # 只检查并保存需要更新的项目
 workbench system upgrade           # 执行最近检查确认的更新
-workbench system upgrade --all     # 跳过报告筛选，仍遵守单独升级规则
+workbench system upgrade all --plan  # 预览全量升级
+workbench system upgrade all         # 包含 AI 助手、Ollama、Emacs 和网络组件
+workbench system upgrade --all       # 旧版免报告流程，仍遵守单独升级规则
 ```
 
-`wb system update` 会把所有 AI 助手、Tailscale、Emacs 和 macOS 手柄应用放在“单独升级”区。普通整机升级和 `--all` 都跳过这些组件，包括 Emacs 配置、扩展、服务和 Tailscale 配置。`system install` 和 `system check` 保持原有范围。
+`wb system update` 跳过 Ollama 的版本查询，会把所有 AI 助手、Tailscale、Emacs 和 macOS 手柄应用放在“单独升级”区。普通整机升级和 `--all` 都跳过 Ollama 和这些组件，包括 Emacs 配置、扩展、服务和 Tailscale 配置。`system install` 和 `system check` 保持原有范围。
+
+`wb system upgrade all` 直接升级当前平台默认工作站方案中的软件和安装后端，无需已有报告。
+macOS 和 Steam Deck 包含 Tailscale、Mihomo 内核、网页界面和订阅，网络可能短暂中断。
+全量升级保留手柄授权版本，不重复执行首次登录、配置部署或服务启动步骤。可选软件、其他方案和 WB 仓库自身仍单独管理。
 
 | 软件 | 仅检查 | 单独升级 |
 | --- | --- | --- |
+| Ollama | `wb ollama update` | `wb ollama upgrade` |
 | 全部 AI 助手 | `wb ai-agent update` | `wb ai-agent upgrade` |
 | OpenCode | `wb opencode update` | `wb opencode upgrade` |
 | Codex | `wb codex update` | `wb codex upgrade` |

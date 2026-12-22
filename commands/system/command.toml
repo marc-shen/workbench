@@ -17,13 +17,15 @@ arguments = ""
 description = "按依赖顺序部署完整方案"
 
 [actions.update]
-description = "只检查更新并保存结果，不安装或重启服务"
+description = "检查更新并保存结果，跳过 Ollama，不安装或重启服务"
 
 [actions.upgrade]
-description = "升级已确认的项目，跳过所有 AI 助手、Tailscale 和 Emacs"
+description = "按报告日常升级。使用 all 全量升级，包含 AI 助手、Ollama、Emacs 和网络组件"
+arguments = "[<profile>|all]"
+targets = { directory = "profiles", extra = ["all"] }
 
 [actions.upgrade.options]
---all = "执行完整流程，仍跳过所有 AI 助手、Tailscale 和 Emacs"
+--all = "旧版流程，免报告但仍跳过 AI 助手、Ollama、Tailscale、Emacs 和手柄"
 
 [actions.check]
 description = "检查方案中的所有组件"
