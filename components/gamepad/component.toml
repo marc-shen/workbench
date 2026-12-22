@@ -43,7 +43,10 @@ description = "取消登录启动，不退出当前应用"
 description = "对比已安装版本与仓库源码"
 
 [actions.upgrade]
-description = "按当前仓库源码更新，保留映射"
+description = "校验并保留已授权的手柄应用，缺失时安装"
+
+[actions.upgrade.options]
+--rebuild = "显式替换原生手柄应用，签名变化可能要求重新授权"
 
 [install]
 kind = "gamepad"

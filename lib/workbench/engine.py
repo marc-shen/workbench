@@ -74,6 +74,10 @@ def plan(components, name, action, args, repo, root, platform, dependencies=True
     return steps
 
 
+class OperationBusy(RuntimeError):
+    """A different Workbench operation is holding the installation lock."""
+
+
 @contextmanager
 def lock(root):
     path = root / 'data/workbench/operation.lock'
@@ -82,7 +86,7 @@ def lock(root):
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError('Another workbench operation is running.')
+            raise OperationBusy('Another workbench operation is running.')
         yield
 
 

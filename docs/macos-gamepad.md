@@ -10,13 +10,27 @@ Workbench 通过 Apple Command Line Tools 在本机编译并签名，无需 sudo
 1. 在 macOS 蓝牙设置中连接手柄，或用支持数据传输的 USB 线连接。
 2. 运行 `workbench gamepad install` 和 `workbench gamepad start`。整机安装已包含第一步。
 3. 通过「WB → Xbox 手柄 → 打开手柄控制菜单」或独立手柄图标选择「授权辅助功能…」。在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。如果列表中没有它，点击「+」，按 ⌘⇧G 输入 `~/Software/apps/gamepad/current/`，选中 `Workbench Gamepad.app`。自定义安装目录可通过 `workbench gamepad list` 查看。
-4. 运行 `workbench gamepad status`。显示「遥控中」后先松开所有按钮、摇杆和扳机，再推动摇杆。未授权时不会发送键鼠事件。若授权后状态仍未变化，退出并重新打开应用。
+4. 运行 `workbench gamepad status`。显示「等待 Xbox 手柄」表示权限已生效，当前没有检测到手柄。显示「遥控中」后先松开所有按钮、摇杆和扳机，再推动摇杆。未授权时不会发送键鼠事件。
 
 同一安装目录的 WB 菜单栏运行时，手柄会收起单独的图标。退出 WB 后图标自动恢复，手柄仍可使用。
-旧版手柄若仍显示独立图标，更新并重启手柄应用后即可合并。两个应用各自保留登录启动选项。
+两个应用各自保留登录启动选项。
 一次控制一只 macOS 识别为 Xbox 的手柄。断开后会等待重连或接管下一只可用的 Xbox 手柄。
 当前应用即使在后台也会接收输入，快捷键作用于前台窗口。玩游戏前请按 **View + Menu** 暂停，
 也可点菜单栏「暂停遥控」。再次按组合键或点菜单可恢复。应用记住暂停状态。
+
+## 保留辅助功能授权
+
+首次授权后，`wb gamepad install` 和 `wb gamepad upgrade` 会验证并保留已安装的应用。
+整机升级（包括 `--all`）跳过手柄应用。WB 菜单栏和管理脚本可独立更新，修改映射也无需重新签名。
+因此即使 `wb gamepad update` 提示有新的原生版本，沿用已授权版本也可以正常使用。
+
+如果刚刚授权，键鼠事件检查可能仍沿用旧结果。WB 菜单栏会复查当前用户同一安装目录的手柄进程。
+连续两次检测到辅助功能已开启而键鼠事件仍未通过时，WB 会在几秒内尝试重启一次手柄应用。
+如果检查仍未通过，WB 会停止重试。不会修改系统隐私设置，也不会启动已经退出的手柄应用。
+单独使用旧版手柄应用、没有运行 WB 菜单栏时，可执行 `wb gamepad restart` 刷新。
+
+只有需要更新原生手柄代码时才执行 `wb gamepad upgrade --rebuild`，然后重启手柄应用。
+本机临时签名可能随编译结果变化。替换程序、撤销授权或重置系统隐私设置后，macOS 可能要求再次授权。
 
 ## 已授权但光标不动
 
@@ -77,9 +91,8 @@ workbench gamepad restart  # 只重启手柄应用
 workbench gamepad enable   # 从下次登录自动打开
 workbench gamepad disable  # 取消登录启动，保留当前运行状态
 workbench gamepad update   # 比较已安装版本与当前 Workbench 源码
-workbench gamepad upgrade  # 从本地源码重建有变化的版本
+workbench gamepad upgrade  # 保留已授权版本，缺失时安装
 ```
 
 登录启动仅使用当前用户的 `~/Library/LaunchAgents/org.workbench.gamepad.plist`，
-退出后不会自动拉起。升级后如应用仍在运行，请退出再打开。由于采用本机临时签名，
-更新后 macOS 可能要求重新授权。停用时执行 `disable` 和 `stop`，并在系统设置中撤销该应用的辅助功能权限。
+退出后不会自动拉起。停用时执行 `disable` 和 `stop`。长期不再使用时可在系统设置中撤销该应用的辅助功能权限。

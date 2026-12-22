@@ -31,10 +31,13 @@ class GamepadTests(unittest.TestCase):
         for action in ('install', 'upgrade', 'check'):
             steps = cli.workflow(self.components, action, [], REPO, self.root, 'macos')
             matches = [step for step in steps if step['component'] == 'gamepad']
-            self.assertEqual([step['action'] for step in matches], [action, 'check'] if action != 'check' else ['check'])
+            expected = {'install': ['install', 'check'], 'upgrade': [], 'check': ['check']}
+            self.assertEqual([step['action'] for step in matches], expected[action])
             self.assertFalse(needs_admin(matches, 'macos'))
-        self.assertIn('gamepad', [item['component'] for item in
-                                  updates.candidates(self.components, 'macos', REPO, 'macos')])
+        items = updates.candidates(self.components, 'macos', REPO, 'macos')
+        self.assertTrue(next(item for item in items if item['component'] == 'gamepad')['separate'])
+        report = {'items': [dict(id='gamepad', status='update')]}
+        self.assertFalse(updates.selected_steps(report, items, self.components, REPO, self.root, 'macos'))
         for platform in ('steamdeck', 'ubuntu', 'debian', 'fedora'):
             with self.assertRaisesRegex(RuntimeError, 'not supported'):
                 engine.plan(self.components, 'gamepad', 'install', [], REPO, self.root, platform)
@@ -66,8 +69,8 @@ class GamepadTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'native macOS bundle')
     def test_install_check_update_and_invalid_config_rollback(self):
-        def run(action, ok=True):
-            result = subprocess.run([sys.executable, REPO / 'bin/workbench', '--prefix', self.root, 'gamepad', action],
+        def run(action, *args, ok=True):
+            result = subprocess.run([sys.executable, REPO / 'bin/workbench', '--prefix', self.root, 'gamepad', action, *args],
                                     env=dict(os.environ, HOME=str(self.home)), capture_output=True, text=True)
             self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
 
@@ -92,9 +95,16 @@ class GamepadTests(unittest.TestCase):
         config.write_text(json.dumps(dict(mapping, RSB='unknown')))
         run('check', ok=False)
         run('upgrade', ok=False)
+        run('upgrade', '--rebuild', ok=False)
         self.assertEqual(binary.stat().st_ino, original)
         self.assertEqual(json.loads(config.read_text())['RSB'], 'unknown')
         config.write_text(json.dumps(dict(mapping, RSB='none')))
+        run('install')
         run('upgrade')
+        self.assertEqual(binary.stat().st_ino, original)
+        self.assertEqual(json.loads(receipt.read_text())['version'], 'old')
+        run('install', '--rebuild', ok=False)
+        run('upgrade', '--rebuild')
+        self.assertNotEqual(binary.stat().st_ino, original)
         self.assertEqual(checker.check(item)['status'], 'current')
         self.assertEqual(json.loads(config.read_text())['RSB'], 'none')

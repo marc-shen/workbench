@@ -7,6 +7,24 @@
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        PermissionRecovery *recovery = [PermissionRecovery new];
+        NSDictionary *denied = @{@"pid": @1, @"state": @"需要辅助功能权限"};
+        NSDictionary *stale = @{@"pid": @1, @"state": @"辅助功能已开启，键鼠事件仍被拒绝"};
+        NSDictionary *relaunched = @{@"pid": @2, @"state": stale[@"state"]};
+        NSDictionary *ready = @{@"pid": @2, @"state": @"等待 Xbox 手柄"};
+        assert(![recovery shouldRestart:denied]);
+        assert(![recovery shouldRestart:denied]);
+        assert(![recovery shouldRestart:stale]);
+        assert(![recovery shouldRestart:nil]);
+        assert(![recovery shouldRestart:stale]);
+        assert(![recovery shouldRestart:relaunched]);
+        assert([recovery shouldRestart:relaunched]);
+        assert(![recovery shouldRestart:nil]);
+        for (int i = 0; i < 10; i++) assert(![recovery shouldRestart:stale]);
+        assert(![recovery shouldRestart:ready]);
+        assert(!recovery.attempted);
+        assert(![recovery shouldRestart:stale]);
+        assert(![recovery shouldRestart:ready]);
         Workbench *controller = [Workbench new];
         NSMenu *menu = [controller buildMenu];
         NSDictionary *sample = @{@"tailscale": @"已连接", @"mihomo": @"规则 · TUN 开",

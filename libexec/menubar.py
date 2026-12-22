@@ -143,10 +143,31 @@ def snapshot(root):
         return dict(zip(NAMES, pool.map(inspect, NAMES)))
 
 
+def recover_gamepad(root):
+    # Do not restart a stopped, healthy or still-unauthorized app. Serialize
+    # against explicit wb gamepad stop/restart and recheck under the same lock.
+    sys.path.insert(0, str(REPO / 'lib'))
+    from workbench.engine import lock, OperationBusy
+    import gamepad
+    try:
+        with lock(root):
+            app = gamepad.application(root)
+            if state(root, 'gamepad') != '辅助功能已开启，键鼠事件仍被拒绝':
+                return
+            if 'WBMenuPath' not in plistlib.loads((app.app / 'Contents/Info.plist').read_bytes()):
+                return
+            app.action('restart')
+    except OperationBusy:
+        # No restart was attempted. Let the menu retry after installation.
+        print('deferred')
+
+
 def main(root, action, *args):
     app = application(root)
     if action == 'snapshot' and not args:
         print(json.dumps(snapshot(root), ensure_ascii=False))
+    elif action == 'recover-gamepad' and not args:
+        recover_gamepad(root)
     elif action == 'control' and len(args) == 2:
         return run_action(root, *args)
     elif args:

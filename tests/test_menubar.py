@@ -1,6 +1,7 @@
 """Keep the native menu connected to supported actions without touching live services."""
 import json
 import os
+import plistlib
 from pathlib import Path
 import shlex
 import subprocess as sp
@@ -13,7 +14,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'lib'))
 sys.path.insert(0, str(REPO / 'libexec'))
 import menubar
-from workbench import cli, registry, updates
+from workbench import cli, engine, registry, updates
 from update_checks import Checker
 
 
@@ -67,6 +68,25 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(status['emacs'], '运行中')
         with patch('menubar.probe', return_value=sp.CompletedProcess([], 0, '  state = running\n')):
             self.assertEqual(menubar.job('test'), '运行中')
+
+    def test_permission_recovery_rechecks_state_under_lock(self):
+        import gamepad
+        app = gamepad.application(self.root)
+        info = app.app / 'Contents/Info.plist'
+        info.parent.mkdir(parents=True)
+        info.write_bytes(plistlib.dumps({'WBMenuPath': str(menubar.application(self.root).app)}))
+        with patch('gamepad.application', return_value=app), patch.object(app, 'action') as action:
+            for state in ('未运行', '等待 Xbox 手柄', '需要辅助功能权限', '遥控中', '已暂停', '状态未知'):
+                with patch('menubar.state', return_value=state):
+                    menubar.recover_gamepad(self.root)
+            action.assert_not_called()
+            with patch('menubar.state', return_value='辅助功能已开启，键鼠事件仍被拒绝'):
+                with engine.lock(self.root), patch('builtins.print') as output:
+                    menubar.recover_gamepad(self.root)
+                    output.assert_called_once_with('deferred')
+                    action.assert_not_called()
+                menubar.recover_gamepad(self.root)
+            action.assert_called_once_with('restart')
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS app')
     def test_install_snapshot_and_login(self):

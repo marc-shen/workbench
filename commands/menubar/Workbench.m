@@ -39,6 +39,46 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id targe
     return item;
 }
 
+// Use the input app's own observation. Checking Accessibility here would
+// report Workbench's permissions and ask the user to trust the wrong app.
+static NSDictionary *gamepadReport(NSString *root) {
+    NSString *path = [root stringByAppendingPathComponent:@"apps/gamepad/current/Workbench Gamepad.app"];
+    NSDictionary *info = CFBridgingRelease(CFPreferencesCopyAppValue(
+        CFSTR("RuntimeStatus"), CFSTR("org.workbench.gamepad")));
+    if (![info isKindOfClass:NSDictionary.class] || ![info[@"state"] isKindOfClass:NSString.class] ||
+        ![info[@"pid"] isKindOfClass:NSNumber.class]) return nil;
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:[info[@"pid"] intValue]];
+    return [app.bundleIdentifier isEqual:@"org.workbench.gamepad"] && [app.bundleURL.path isEqual:path]
+        ? info : nil;
+}
+
+@interface PermissionRecovery : NSObject
+@property BOOL attempted;
+@property pid_t pendingPID;
+@end
+
+@implementation PermissionRecovery
+- (BOOL)shouldRestart:(NSDictionary *)info {
+    NSString *state = info[@"state"];
+    if (![state isEqual:@"辅助功能已开启，键鼠事件仍被拒绝"]) {
+        _pendingPID = 0;
+        if ([@[@"需要辅助功能权限", @"遥控中", @"已暂停", @"等待 Xbox 手柄"] containsObject:state])
+            _attempted = NO;
+        return NO;
+    }
+    pid_t pid = [info[@"pid"] intValue];
+    if (_attempted || pid <= 0) return NO;
+    // Require two matching observations. A relaunch, missing report, or new
+    // PID alone must never arm a second attempt for the same denial.
+    if (_pendingPID != pid) {
+        _pendingPID = pid;
+        return NO;
+    }
+    _attempted = YES;
+    return YES;
+}
+@end
+
 @interface Workbench : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @end
 
@@ -50,12 +90,19 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id targe
     NSString *_busy;
     BOOL _refreshing;
     BOOL _again;
+    PermissionRecovery *_recovery;
+    NSString *_gamepadState;
+    BOOL _recovering;
 }
 
 - (void)render {
     for (NSString *key in _rows) {
         NSMenuItem *row = _rows[key];
-        NSString *state = [_busy isEqual:key] ? @"执行中…" : _states[key] ?: @"正在读取…";
+        NSString *state = [key isEqual:@"gamepad"] && _gamepadState ? _gamepadState : _states[key];
+        if (!state) state = @"正在读取…";
+        if ([key isEqual:@"gamepad"] && [state isEqual:@"辅助功能已开启，键鼠事件仍被拒绝"])
+            state = _recovery.attempted ? @"键鼠权限未生效" : @"正在复查授权…";
+        if ([_busy isEqual:key]) state = _recovering ? @"正在刷新授权…" : @"执行中…";
         NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:row.representedObject];
         [title appendAttributedString:[[NSAttributedString alloc] initWithString:[@"   " stringByAppendingString:state]
             attributes:@{NSForegroundColorAttributeName:NSColor.secondaryLabelColor,
@@ -76,6 +123,41 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id targe
             }
         }
     }
+}
+
+- (void)checkGamepad {
+    if (_busy) return;
+    NSDictionary *info = gamepadReport(setting(@"WBRoot"));
+    NSString *state = info[@"state"];
+    if (state != _gamepadState && ![state isEqual:_gamepadState]) {
+        _gamepadState = state;
+        if (!state) [self refresh];
+        [self render];
+    }
+    BOOL attempted = _recovery.attempted;
+    BOOL restart = [_recovery shouldRestart:info];
+    if (attempted != _recovery.attempted) {
+        [NSUserDefaults.standardUserDefaults setBool:_recovery.attempted forKey:@"GamepadRecoveryAttempted"];
+    }
+    if (!restart) return;
+    _busy = @"gamepad";
+    _recovering = YES;
+    [self render];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSData *result = invoke(@[@"recover-gamepad"]);
+        BOOL deferred = [result isEqualToData:[@"deferred\n" dataUsingEncoding:NSUTF8StringEncoding]];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (deferred) {
+                self->_recovery.attempted = NO;
+                self->_recovery.pendingPID = 0;
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:@"GamepadRecoveryAttempted"];
+            }
+            self->_busy = nil;
+            self->_recovering = NO;
+            self->_gamepadState = nil;
+            [self refresh];
+        });
+    });
 }
 
 - (void)refresh {
@@ -193,6 +275,10 @@ static NSMenuItem *add(NSMenu *menu, NSString *title, NSString *symbol, id targe
     _item.button.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
     _item.button.toolTip = @"Workbench";
     _item.menu = [self buildMenu];
+    _recovery = [PermissionRecovery new];
+    _recovery.attempted = [NSUserDefaults.standardUserDefaults boolForKey:@"GamepadRecoveryAttempted"];
+    [self checkGamepad];
+    [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(__unused NSTimer *timer) { [self checkGamepad]; }];
     [self refresh];
     [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(__unused NSTimer *timer) { [self refresh]; }];
 }

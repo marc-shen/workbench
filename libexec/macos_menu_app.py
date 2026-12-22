@@ -24,7 +24,7 @@ class MenuApp:
         sp.run(['/usr/bin/codesign', '--verify', '--strict', app], check=True)
         sp.run([app / 'Contents/MacOS' / self.executable, '--check'], check=True)
 
-    def install(self, version, source, info, frameworks=(), resources=None):
+    def install(self, version, source, info, frameworks=(), resources=None, *, preserve_existing=False):
         self.current.parent.mkdir(parents=True, exist_ok=True)
         if self.current.exists():
             receipt = self.current / 'receipt.json'
@@ -33,6 +33,14 @@ class MenuApp:
             record = json.loads(receipt.read_text())
             if record.get('component') != self.name:
                 raise RuntimeError(f'安装记录不属于 {self.name}：{receipt}')
+            if preserve_existing and self.app.exists():
+                # A failed config check must not trigger a rebuild of an app
+                # whose ad-hoc signature is already trusted by macOS.
+                self.verify(self.app)
+                print('已保留手柄应用和原签名。')
+                if record.get('version') != version:
+                    print('如需替换原生应用，请显式运行 wb gamepad upgrade --rebuild，可能需要重新授权。')
+                return
             if record.get('version') == version:
                 try:
                     self.verify(self.app)

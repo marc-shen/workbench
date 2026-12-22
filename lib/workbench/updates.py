@@ -21,7 +21,7 @@ LABELS = {'update':'可更新','missing':'未安装','current':'无需更新','a
 
 def separate_components(components):
     """Keep the explicit AI upgrade group and system exclusions in sync."""
-    return {'emacs', 'tailscale', 'ai-agent', *components.get('ai-agent', {}).get('members', [])}
+    return {'emacs', 'tailscale', 'gamepad', 'ai-agent', *components.get('ai-agent', {}).get('members', [])}
 
 
 def profile_name(args, platform):
@@ -155,6 +155,8 @@ def scan(components, repo, root, platform, profile, *, checker=None, progress=Tr
 def upgrade_command(row):
     if row['component'] == 'self-update':
         return 'wb self-upgrade'
+    if row['component'] == 'gamepad' and row['status'] == 'update':
+        return '保留已授权版本，按需重建（可能需重新授权）'
     return ' '.join(['wb', row['component'], 'upgrade', *row['args']])
 
 

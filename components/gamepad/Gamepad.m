@@ -146,8 +146,11 @@ static void tap(NSString *action) {
     if (_item.visible == shared) _item.visible = !shared;
     GCController *device = [_controller.extendedGamepad isKindOfClass:GCXboxGamepad.class] &&
                            [GCController.controllers containsObject:_controller] ? _controller : xbox();
-    BOOL authorized = CGPreflightPostEventAccess();
-    BOOL postBlocked = !authorized && AXIsProcessTrusted();
+    // On macOS the first negative PostEvent preflight can stick for the
+    // lifetime of this process. Don't call it before the user grants access.
+    BOOL trusted = AXIsProcessTrusted();
+    BOOL authorized = trusted && CGPreflightPostEventAccess();
+    BOOL postBlocked = trusted && !authorized;
     if (_controller == device && _authorized == authorized && _postBlocked == postBlocked) return;
     [_mapper reset];
     _controller = device;

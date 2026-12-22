@@ -168,7 +168,8 @@ workbench gamepad status
 用蓝牙或 USB 连接 Xbox 手柄。在「WB → Xbox 手柄 → 打开手柄控制菜单」中选择「授权辅助功能…」，
 单独运行手柄应用时通过手柄图标进入。
 在「系统设置 → 隐私与安全性 → 辅助功能」中打开 **Workbench Gamepad**。
-只需授权这个应用。摇杆移动光标，A 点击或拖拽，LT / RT 滚动，X 发送空格。
+只需给手柄应用授权，WB 菜单栏无需辅助功能权限。若授权后键鼠权限未及时生效，运行中的 WB 会复查并自动重启一次手柄应用。
+日常安装、升级和修改映射都会保留现有手柄应用的签名。摇杆移动光标，A 点击或拖拽，LT / RT 滚动，X 发送空格。
 **同时按 View 和 Menu 可暂停或恢复**，玩游戏前建议先暂停。按下右摇杆会向当前应用发送 ⌘W。
 
 默认关闭登录启动。其他按键、配置文件、登录启动和退出方式见 [手柄使用说明](docs/macos-gamepad.md)。
@@ -298,7 +299,7 @@ workbench system upgrade           # 执行最近检查确认的更新
 workbench system upgrade --all     # 跳过报告筛选，仍遵守单独升级规则
 ```
 
-`wb system update` 会把 所有 AI 助手、Tailscale 和 Emacs 放在“单独升级”区。普通整机升级和 `--all` 都跳过这些组件，包括 Emacs 配置、扩展、服务和 Tailscale 配置。`system install` 和 `system check` 保持原有范围。
+`wb system update` 会把所有 AI 助手、Tailscale、Emacs 和 macOS 手柄应用放在“单独升级”区。普通整机升级和 `--all` 都跳过这些组件，包括 Emacs 配置、扩展、服务和 Tailscale 配置。`system install` 和 `system check` 保持原有范围。
 
 | 软件 | 仅检查 | 单独升级 |
 | --- | --- | --- |
@@ -307,6 +308,7 @@ workbench system upgrade --all     # 跳过报告筛选，仍遵守单独升级�
 | Codex | `wb codex update` | `wb codex upgrade` |
 | Claude Code | `wb claude-code update` | `wb claude-code upgrade` |
 | Tailscale | `wb tailscale update` | `wb tailscale upgrade` |
+| macOS 手柄应用 | `wb gamepad update` | 日常保留已授权版本，按需[重建应用](docs/macos-gamepad.md#保留辅助功能授权) |
 | Emacs 本体 | `wb emacs update runtime` | `wb emacs upgrade runtime` |
 | Emacs 扩展 | `wb emacs update packages` | `wb emacs upgrade packages` |
 
