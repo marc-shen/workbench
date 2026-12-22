@@ -89,6 +89,33 @@ int main(int argc, const char **argv) {
         assert(([events isEqual:@[@"cmd+space+", @"cmd+space-"]]));
         [events removeAllObjects];
 
+        NSArray *layout = @[[NSValue valueWithRect:NSMakeRect(0, 0, 38, 37)],
+                            [NSValue valueWithRect:NSMakeRect(40, 0, 38, 37)],
+                            [NSValue valueWithRect:NSMakeRect(10, 40, 38, 37)],
+                            [NSValue valueWithRect:NSMakeRect(50, 40, 38, 37)],
+                            [NSValue valueWithRect:NSMakeRect(0, 80, 160, 37)]];
+        assert(nextKeyIndex(layout, 0, @"key-left") == 0);
+        assert(nextKeyIndex(layout, 0, @"key-right") == 1);
+        assert(nextKeyIndex(layout, 1, @"key-down") == 3);
+        assert(nextKeyIndex(layout, 3, @"key-up") == 1);
+        assert(nextKeyIndex(layout, 2, @"key-down") == 4);
+        m.keyboardVisible = YES;
+        for (NSNumber *button in @[@(Up), @(Down), @(Left), @(Right), @(A), @(B)]) {
+            Frame press = {.buttons = 1u << button.intValue};
+            [m tick:press time:5];
+            [m tick:press time:5.5];
+            [m tick:idle time:6];
+        }
+        assert(([events isEqual:@[@"key-up+", @"key-up+", @"key-up-",
+            @"key-down+", @"key-down+", @"key-down-", @"key-left+", @"key-left+", @"key-left-",
+            @"key-right+", @"key-right+", @"key-right-", @"key-press+", @"key-press-",
+            @"key-close+", @"key-close-"]]));
+        [events removeAllObjects];
+        [m tick:(Frame){.buttons = (1u << X) | (1u << Up)} time:6];
+        [m tick:idle time:6.1];
+        assert(([events isEqual:@[@"volume-up+", @"volume-up-"]]));
+        [events removeAllObjects];
+        m.keyboardVisible = NO;
         Frame view = {.buttons = 1u << View};
         [m tick:view time:3.1];
         [m tick:view time:3.3];

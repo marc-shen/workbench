@@ -120,7 +120,31 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
     return event;
 }
 
+// Keyboard coordinates use the top-left origin returned by Accessibility.
+static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSString *action) {
+    CGRect from = keys[index].rectValue;
+    BOOL horizontal = [action isEqual:@"key-left"] || [action isEqual:@"key-right"];
+    int sign = ([action isEqual:@"key-left"] || [action isEqual:@"key-up"]) ? -1 : 1;
+    NSUInteger result = index;
+    double best = INFINITY;
+    for (NSUInteger i = 0; i < keys.count; i++) {
+        CGRect to = keys[i].rectValue;
+        double dx = CGRectGetMidX(to) - CGRectGetMidX(from);
+        double dy = CGRectGetMidY(to) - CGRectGetMidY(from);
+        double forward = sign * (horizontal ? dx : dy);
+        double span = horizontal ? from.size.width + to.size.width : from.size.height + to.size.height;
+        if (forward < span / 2 - 1) continue;
+        // Measure to the edge of wide keys, so Space and Return stay reachable.
+        double side = fabs(horizontal ? dy : dx);
+        double gap = fmax(0, side - (horizontal ? to.size.height : to.size.width) / 2);
+        double score = forward - span / 2 + 2 * gap + 0.2 * side;
+        if (score < best) { best = score; result = i; }
+    }
+    return result;
+}
+
 @interface Mapper : NSObject
+@property BOOL keyboardVisible;
 @property BOOL paused;
 @property BOOL slowPointer;
 @property BOOL ready;
@@ -239,6 +263,9 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
         if ((i == X && media) || (i == Y && display) || (i == LSB && _speedChord)) continue;
         if (select) {
             action = i == Left ? @"switch-left" : i == Right ? @"switch-right" : @"none";
+        } else if (_keyboardVisible && !media && !display && (i == A || i == B || (i >= Up && i <= Right))) {
+            action = i == A ? @"key-press" : i == B ? @"key-close" :
+                (@[@"key-up", @"key-down", @"key-left", @"key-right"])[i-Up];
         } else if (i >= Up && i <= Right) {
             if (media && display) action = (@[@"cmd+shift+[", @"cmd+shift+]", @"cmd+[", @"cmd+]"])[i-Up];
             else if (media) action = (@[@"volume-up", @"volume-down", @"previous", @"next"])[i-Up];
@@ -250,7 +277,8 @@ static CGEventRef leftButtonEvent(ClickSequence *sequence, BOOL down, CGPoint po
             if (![action isEqual:@"none"]) _emit(action, YES);
             _next[i] = now + ([action hasPrefix:@"scroll-"] ? 0.2 : 0.4);
         } else if ([_held[i] isEqual:action] && now >= _next[i] &&
-                   ([action hasPrefix:@"scroll-"] || [action hasPrefix:@"volume-"] ||
+                   ((i >= Up && i <= Right && [action hasPrefix:@"key-"]) ||
+                    [action hasPrefix:@"scroll-"] || [action hasPrefix:@"volume-"] ||
                     [action hasPrefix:@"brightness-"])) {
             _emit(action, YES);
             _next[i] = now + (i >= LT ? 0.25 - frame.triggers[i-LT] * 0.20 : 0.10);

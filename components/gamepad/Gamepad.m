@@ -59,6 +59,8 @@ static id axValue(id element, CFStringRef attribute) {
     return CFBridgingRelease(value);
 }
 
+#import "Keyboard.m"
+
 // Use the system Input menu's Show/Hide Keyboard Viewer command. AXPress on a
 // menu bar item can block until its menu closes, so bound the wait and poll.
 static BOOL toggleKeyboardViewer(void) {
@@ -144,6 +146,8 @@ static void tap(NSString *action) {
     NSMenuItem *_device, *_pause, *_permission, *_config;
     GCController *_controller;
     Mapper *_mapper;
+    KeyboardNavigator *_keyboard;
+    double _nextKeyboardCheck;
     NSTimer *_timer;
     NSInteger _leftHolds;
     ClickSequence _sequence;
@@ -159,13 +163,20 @@ static void tap(NSString *action) {
 
 - (void)emit:(NSString *)action down:(BOOL)down {
     if (down && ![action isEqual:@"click"]) [self interruptClicks];
-    if ([action isEqual:@"keyboard-viewer"]) {
+    if ([action isEqual:@"key-close"]) {
+        if (!down || ![_keyboard refresh]) return;
+        action = @"keyboard-viewer";
+    }
+    if ([action hasPrefix:@"key-"]) {
+        if (down && !_keyboardPending && !_leftHolds) [_keyboard navigate:action];
+    } else if ([action isEqual:@"keyboard-viewer"]) {
         if (!down || _keyboardPending) return;
         _keyboardPending = YES;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             BOOL ok = toggleKeyboardViewer();
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_keyboardPending = NO;
+                self->_nextKeyboardCheck = 0;
                 if (!ok) [self showHint:@"请启用输入法菜单"];
             });
         });
@@ -227,6 +238,9 @@ static void tap(NSString *action) {
 }
 
 - (void)resetInput {
+    [_keyboard hide];
+    _mapper.keyboardVisible = NO;
+    _nextKeyboardCheck = 0;
     [_mapper reset];
     _sequence = (ClickSequence){0};
 }
@@ -271,6 +285,11 @@ static void tap(NSString *action) {
 
 - (void)tick:(NSTimer *)timer {
     if (_menuOpen || !_mapper.mapping || !_authorized) return;
+    double now = NSProcessInfo.processInfo.systemUptime;
+    if (!_mapper.paused && !_keyboardPending && now >= _nextKeyboardCheck) {
+        _mapper.keyboardVisible = [_keyboard refresh];
+        _nextKeyboardCheck = now + 0.25;
+    }
     BOOL wasPaused = _mapper.paused, wasSlow = _mapper.slowPointer;
     [_mapper tick:sample((GCXboxGamepad *)_controller.extendedGamepad)
              time:NSProcessInfo.processInfo.systemUptime];
@@ -320,6 +339,9 @@ static void tap(NSString *action) {
 }
 
 - (void)savePause {
+    [_keyboard hide];
+    _mapper.keyboardVisible = NO;
+    _nextKeyboardCheck = 0;
     _sequence.interrupted = YES;
     [NSUserDefaults.standardUserDefaults setBool:_mapper.paused forKey:@"Paused"];
     [self refresh];
@@ -369,6 +391,7 @@ static void tap(NSString *action) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     _path = [NSBundle.mainBundle objectForInfoDictionaryKey:@"WBMappingPath"];
+    _keyboard = [KeyboardNavigator new];
     _mapper = [Mapper new];
     _mapper.slowPointer = [NSUserDefaults.standardUserDefaults boolForKey:@"SlowPointer"];
     _mapper.paused = [NSUserDefaults.standardUserDefaults boolForKey:@"Paused"];

@@ -15,7 +15,7 @@ LABEL = 'org.workbench.gamepad'
 def revision():
     # Only the native input code is compiled into the permission-bearing app.
     digest = hashlib.sha256()
-    for name in ('Gamepad.m', 'Mapping.m'):
+    for name in ('Gamepad.m', 'Mapping.m', 'Keyboard.m'):
         digest.update((SOURCE / name).read_bytes())
     return digest.hexdigest()[:12]
 
