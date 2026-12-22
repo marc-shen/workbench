@@ -107,12 +107,14 @@ X、Y 单按没有动作。先按住功能键，再按方向，松开方向键�
 ## 自定义
 
 菜单栏选「编辑按键映射…」，修改 `~/Software/config/gamepad/mapping.json`，保存后点「重新载入映射」。
-`PointerSpeed` 设置指针速度倍率，取值 0.5 到 3，默认 1.0。`PointerPower` 设置曲线指数，
-取值 1 到 3，默认 1.0。摇杆中心 15% 为圆形死区，死区以外的行程按比例映射到速度。
-默认线性响应参考 [Steam Input](https://partner.steamgames.com/doc/features/steam_controller/input_source_modes)
-和 [JoyShockMapper](https://github.com/JibbSmart/JoyShockMapper/blob/master/README.md)。
-提高指数可降低中小幅度的速度，满推速度保持不变。两项均不影响滚动。
-修改后重新载入映射即可，无需重新签名。
+`PointerSpeed` 设置指针速度倍率，取值 0.5 到 3，默认配置为 2.5。`PointerPower` 设置曲线指数，
+取值 1 到 3，默认配置为 1.5。中心 15% 为圆形死区。满推在每秒 60 帧时约移动 1800 个屏幕坐标单位。
+提高指数可降低中小幅度的速度，满推速度保持不变。两项均不影响滚动。将两项都设为 1 可恢复原来的线性响应。
+
+触及屏幕外缘后，指针停在屏幕内并继续发送摇杆的位移。要在全屏应用中唤出菜单栏，
+将右摇杆向上推到屏幕顶部并稍作停留。相邻屏幕之间仍允许移动指针。
+
+修改速度或曲线后重新载入映射即可，无需重新签名。
 
 保留[默认文件](../components/gamepad/mapping.json)的按钮键名。`LeftStick` 默认设为 `scroll` 启用全向滚动，设为 `pages` 恢复旧版四向翻页，
 设为 `mouse` 或省略此项则双摇杆均移动鼠标。`X` 专用值 `media` 和 `Y` 专用值 `display` 启用对应组合键。

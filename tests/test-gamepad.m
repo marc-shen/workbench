@@ -112,18 +112,35 @@ int main(int argc, const char **argv) {
         assert(!events.count && !delta.x && !delta.y);
         scroll = CGPointZero;
         [m tick:(Frame){.lx=0.8, .ly=0.6, .rx=0.6, .ry=0.8} time:11.2];
-        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 7 && delta.y == -10);
+        assert(scroll.x == -19 && scroll.y == 14 && delta.x == 18 && delta.y == -24);
         [m tick:idle time:11.3];
+        // Test the actual CGEvent fields without posting to the desktop.
+        for (int y = 0; y <= 10; y += 10) {
+            CGEventRef edge = pointerEvent(CGPointMake(200, y - 30), CGPointMake(0, -30),
+                                           CGRectMake(0, 0, 2560, 1440), NO);
+            assert(edge && CGEventGetLocation(edge).y == 0);
+            assert(CGEventGetIntegerValueField(edge, kCGMouseEventDeltaY) == -30);
+            CFRelease(edge);
+        }
+        CGEventRef secondary = pointerEvent(CGPointMake(-1200, 450), CGPointMake(3, -8),
+                                            CGRectMake(-1512, 458, 1512, 982), YES);
+        assert(CGEventGetLocation(secondary).y == 458 && CGEventGetLocation(secondary).x == -1200);
+        assert(CGEventGetType(secondary) == kCGEventLeftMouseDragged);
+        assert(CGEventGetIntegerValueField(secondary, kCGMouseEventDeltaX) == 3);
+        CFRelease(secondary);
+        CGEventRef cross = pointerEvent(CGPointMake(-12, 500), CGPointMake(-20, 0), CGRectZero, NO);
+        assert(CGEventGetLocation(cross).x == -12);
+        CFRelease(cross);
         // Even at shallow angles, both components survive over time.
         for (int degrees = 0; degrees < 360; degrees++) {
             double angle = degrees * M_PI / 180;
             CGPoint rest = {0}, total = {0};
             for (int i = 0; i < 60; i++) {
-                CGPoint step = stick(cos(angle), sin(angle), 12, 1, &rest);
+                CGPoint step = stick(cos(angle), sin(angle), 30, 1.5, &rest);
                 total.x += step.x;
                 total.y += step.y;
             }
-            assert(hypot(total.x - 720*cos(angle), total.y - 720*sin(angle)) < 0.72);
+            assert(hypot(total.x - 1800*cos(angle), total.y - 1800*sin(angle)) < 0.72);
         }
         CGPoint rest = {0};
         for (int n = 1; n <= 10; n++) {
@@ -148,7 +165,7 @@ int main(int argc, const char **argv) {
         assert(delta.x == 0 && delta.y == 0);
         [events removeAllObjects];
         [m tick:(Frame){.rx=-1, .ry=0.5, .triggers={0,1}} time:14];
-        assert(delta.x == -11 && delta.y == -5);
+        assert(delta.x == -27 && delta.y == -13);
         [m tick:pair time:15];
         assert(([events isEqual:@[@"click+", @"click-"]]));
         NSString *legacy = [[[NSString stringWithUTF8String:argv[1]] stringByDeletingLastPathComponent]

@@ -76,6 +76,21 @@ static CGPoint stick(double x, double y, double maximum, double power, CGPoint *
     return delta;
 }
 
+// Keep the hit point on the display but retain motion into the edge for macOS.
+static CGEventRef pointerEvent(CGPoint target, CGPoint delta, CGRect bounds, BOOL dragging) {
+    if (!CGRectIsEmpty(bounds)) {
+        target.x = fmax(CGRectGetMinX(bounds), fmin(target.x, CGRectGetMaxX(bounds) - 1));
+        target.y = fmax(CGRectGetMinY(bounds), fmin(target.y, CGRectGetMaxY(bounds) - 1));
+    }
+    CGEventRef event = CGEventCreateMouseEvent(NULL, dragging ? kCGEventLeftMouseDragged : kCGEventMouseMoved,
+                                              target, kCGMouseButtonLeft);
+    if (event) {
+        CGEventSetIntegerValueField(event, kCGMouseEventDeltaX, (int64_t)delta.x);
+        CGEventSetIntegerValueField(event, kCGMouseEventDeltaY, (int64_t)delta.y);
+    }
+    return event;
+}
+
 @interface Mapper : NSObject
 @property BOOL paused;
 @property BOOL ready;

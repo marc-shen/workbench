@@ -138,11 +138,16 @@ static void tap(NSString *action) {
 }
 
 - (void)move:(CGPoint)delta {
-    CGPoint p = cursor();
-    p.x += delta.x;
-    p.y += delta.y;
-    post(CGEventCreateMouseEvent(NULL, _clicks ? kCGEventLeftMouseDragged : kCGEventMouseMoved,
-                                 p, kCGMouseButtonLeft));
+    CGPoint from = cursor();
+    CGPoint target = CGPointMake(from.x + delta.x, from.y + delta.y);
+    // Accept motion into an adjacent display before clamping at an outer edge.
+    CGDirectDisplayID display;
+    uint32_t count = 0;
+    CGRect bounds = CGRectZero;
+    if (CGGetDisplaysWithPoint(target, 1, &display, &count) == kCGErrorSuccess && !count &&
+        CGGetDisplaysWithPoint(from, 1, &display, &count) == kCGErrorSuccess && count)
+        bounds = CGDisplayBounds(display);
+    post(pointerEvent(target, delta, bounds, _clicks > 0));
 }
 
 - (void)refresh {
