@@ -201,6 +201,31 @@ def paused(root):
         return '局域网传输仍可用，外网尚未确认，已暂停自动维护。可用 wb mihomo lan status 查看状态。'
 
 
+def subscription_pause(root):
+    """Give the existing network agent time to validate a newly observed link."""
+    reason = paused(root)
+    if not reason or private(root):
+        return reason
+    deadline = time.monotonic() + 30
+    requested = False
+    print('正在等待物理出口验证，最多等待 30 秒…', flush=True)
+    while reason:
+        if private(root):
+            return PRIVATE
+        links, token = observe(root)
+        if not links.routes or links.portal or time.monotonic() >= deadline:
+            return reason
+        health = load(root, 'health.json')
+        if health.get('generation') == token['generation'] and health.get('retry', 0) > time.time():
+            return reason
+        if not requested and time.time() - token['since'] >= SETTLE + 2:
+            request_check()
+            requested = True
+        time.sleep(1)
+        reason = paused(root)
+    return None
+
+
 def route_status(links, target):
     ip = ipaddress.ip_address(target)
     candidates = {name for name, addr in links.addresses if ip in addr.network}

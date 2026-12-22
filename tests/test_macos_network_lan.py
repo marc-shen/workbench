@@ -62,6 +62,47 @@ class LanTests(unittest.TestCase):
         self.assertIsNone(lan.paused(self.root))
         self.assertEqual(self.online.call_count, 5)
 
+    def test_subscription_waits_for_current_network_only(self):
+        old = self.settle()
+        lan.record(self.root, old, 'online')
+        self.snap.return_value = HOME
+        def tick(seconds):
+            self.clock.return_value += seconds
+            if self.clock.return_value >= 1000 + 2 * lan.SETTLE:
+                lan.maintenance(self.root)
+        self.online.return_value = True
+        with patch.object(lan.time, 'sleep', side_effect=tick) as sleep, patch.object(lan, 'request_check') as kick:
+            self.assertIsNone(lan.subscription_pause(self.root))
+            self.assertEqual(sleep.call_count, lan.SETTLE)
+            self.assertFalse(lan.current(self.root, old))
+            self.assertIsNone(lan.subscription_pause(self.root))
+            self.assertEqual(sleep.call_count, lan.SETTLE)
+            kick.assert_not_called()
+
+    def test_subscription_respects_offline_backoff_portal_and_privacy(self):
+        with patch.object(lan.time, 'sleep') as sleep, patch.object(lan, 'request_check') as kick:
+            token = self.settle()
+            lan.record(self.root, token, 'unconfirmed', 1)
+            self.assertTrue(lan.subscription_pause(self.root))
+            self.settle(lan.Links(CAMERA.addresses, CAMERA.routes, True))
+            self.assertTrue(lan.subscription_pause(self.root))
+            self.settle(lan.Links((), ()))
+            self.assertTrue(lan.subscription_pause(self.root))
+            self.settle(command='on')
+            self.assertEqual(lan.subscription_pause(self.root), lan.PRIVATE)
+            sleep.assert_not_called()
+            kick.assert_not_called()
+
+    def test_subscription_timeout_requests_one_check_and_stays_paused(self):
+        self.settle()
+        def tick(seconds):
+            self.clock.return_value += seconds
+        with patch.object(lan.time, 'sleep', side_effect=tick), patch.object(lan, 'request_check') as kick, \
+                patch.object(lan.time, 'monotonic', side_effect=lambda: self.clock.return_value):
+            self.assertTrue(lan.subscription_pause(self.root))
+            self.assertEqual(self.clock.return_value, 1000 + lan.SETTLE + 30)
+            kick.assert_called_once_with()
+
     def test_no_gateway_portal_or_link_local_skip_probes(self):
         for values in (network('169.254.3.5/16'), network('192.168.1.2/24'), lan.Links((), ()),
                        lan.Links(CAMERA.addresses, CAMERA.routes, True)):

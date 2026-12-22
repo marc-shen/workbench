@@ -531,7 +531,7 @@ def main():
     if a.action in ('install','apply','update','fix','check','start','restart') and lan.private(root):
         raise RuntimeError(lan.PRIVATE)
     if a.action=='update' and a.target=='subscription':
-        reason = lan.paused(root)
+        reason = lan.subscription_pause(root)
         if reason:
             print(reason)
             return 2
