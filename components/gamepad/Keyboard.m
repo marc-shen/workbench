@@ -1,3 +1,19 @@
+// Squirrel can remain in ASCII mode even when macOS shows a Chinese input source.
+// Use the same explicit mode protocol as the Workbench Emacs input helper.
+static BOOL requestSquirrelMode(BOOL ascii) {
+    TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
+    if (!source) return NO;
+    NSString *identifier = (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceID);
+    BOOL squirrel = [identifier hasPrefix:@"im.rime.inputmethod.Squirrel."];
+    CFRelease(source);
+    if (!squirrel) return NO;
+    [NSDistributedNotificationCenter.defaultCenter
+        postNotificationName:@"SquirrelToggleASCIIModeNotification"
+                      object:ascii ? @"ascii" : @"native"
+                    userInfo:nil deliverImmediately:YES];
+    return YES;
+}
+
 // Cycle enabled input sources even when the system Control-Space shortcut is disabled.
 static BOOL nextInputSource(void) {
     NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceCategory:

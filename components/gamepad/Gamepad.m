@@ -171,6 +171,13 @@ static void tap(NSString *action) {
         keyEvent(kVK_Shift, down, down ? kCGEventFlagMaskShift : 0);
         return;
     }
+    if ([action isEqual:@"key-chinese"] || [action isEqual:@"key-english"]) {
+        if (down && !_keyboardPending && [_keyboard refresh] &&
+            !requestSquirrelMode([action isEqual:@"key-english"])) {
+            [self showHint:@"请用 Select 切换到鼠须管"];
+        }
+        return;
+    }
     if ([action isEqual:@"key-input-source"]) {
         if (down) {
             if (!nextInputSource()) [self showHint:@"没有可切换的输入法"];
@@ -302,7 +309,10 @@ static void tap(NSString *action) {
     if (_menuOpen || !_mapper.mapping || !_authorized) return;
     double now = NSProcessInfo.processInfo.systemUptime;
     if (!_mapper.paused && !_keyboardPending && now >= _nextKeyboardCheck) {
-        _mapper.keyboardVisible = [_keyboard refresh];
+        BOOL visible = [_keyboard refresh];
+        // Only on entry. Reapplying on every poll would undo manual language changes.
+        if (visible && !_mapper.keyboardVisible) requestSquirrelMode(NO);
+        _mapper.keyboardVisible = visible;
         _nextKeyboardCheck = now + 0.25;
     }
     BOOL wasPaused = _mapper.paused, wasSlow = _mapper.slowPointer;

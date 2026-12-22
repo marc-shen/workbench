@@ -125,12 +125,13 @@ int main(int argc, const char **argv) {
         [m tick:idle time:6.5];
         assert(([events isEqual:@[@"backspace+", @"backspace+", @"backspace-"]]));
         [events removeAllObjects];
-        for (NSNumber *button in @[@(LSB), @(Y), @(Menu), @(View)]) {
+        for (NSNumber *button in @[@(LSB), @(Y), @(Menu), @(View), @(LB), @(RB)]) {
             [m tick:(Frame){.buttons = 1u << button.intValue} time:7];
             [m tick:idle time:7.1];
         }
         assert(([events isEqual:@[@"key-caps+",@"key-caps-", @"space+",@"space-",
-            @"enter+",@"enter-", @"key-input-source+",@"key-input-source-"]]));
+            @"enter+",@"enter-", @"key-input-source+",@"key-input-source-",
+            @"key-chinese+",@"key-chinese-", @"key-english+",@"key-english-"]]));
         [events removeAllObjects];
         [m tick:(Frame){.buttons = (1u << X) | (1u << Up)} time:8];
         [m tick:idle time:8.1];

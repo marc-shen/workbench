@@ -303,6 +303,7 @@ static NSUInteger nextKeyIndex(NSArray<NSValue *> *keys, NSUInteger index, NSStr
             static NSString *const typing[ButtonCount] = {
                 [A] = @"key-press", [B] = @"key-close", [X] = @"backspace", [Y] = @"space",
                 [Up] = @"key-up", [Down] = @"key-down", [Left] = @"key-left", [Right] = @"key-right",
+                [LB] = @"key-chinese", [RB] = @"key-english",
                 [LSB] = @"key-caps", [RT] = @"click", [RSB] = @"click"
             };
             action = typing[i] ?: @"none";
